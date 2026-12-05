@@ -1,5 +1,7 @@
 "use client";
 
+import { formatWalletBalance } from "@/lib/wallet-balance";
+
 import AnnouncementsDesk from "@/components/dashboard/AnnouncementsDesk";
 import React, { useState, useEffect, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -78,7 +80,7 @@ export default function OperatorTerminalPage() {
     router.push(`/dashboard/operator?desk=${desk}`);
   };
 
-  const [counterBalance, setCounterBalance] = useState(20400.00);
+  const [counterBalance, setCounterBalance] = useState<number | null>(null);
   const [userProfile, setUserProfile] = useState<any>(null);
   const [tenantPermissions, setTenantPermissions] = useState<string[]>([]);
 
@@ -763,7 +765,7 @@ export default function OperatorTerminalPage() {
           <div className="bg-white/10 backdrop-blur-md px-5 py-3 rounded-2xl border border-white/20 text-right">
             <div className="text-xs text-amber-200 font-medium">Counter Shift Float</div>
             <div className="text-2xl font-black text-amber-400 tracking-tight font-mono">
-              ₹{counterBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {formatWalletBalance(counterBalance)}
             </div>
           </div>
           <button
@@ -1708,7 +1710,7 @@ export default function OperatorTerminalPage() {
                 <div className="bg-white/5 backdrop-blur-sm p-3.5 rounded-2xl border border-white/10">
                   <div className="text-[11px] text-slate-400 uppercase font-bold">Current Shift Float</div>
                   <div className="text-2xl font-black text-amber-400 font-mono mt-0.5">
-                    ₹{counterBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    {formatWalletBalance(counterBalance)}
                   </div>
                 </div>
                 <div className="bg-emerald-500/10 backdrop-blur-sm p-3.5 rounded-2xl border border-emerald-500/20">

@@ -1,5 +1,7 @@
 "use client";
 
+import { formatWalletBalance } from "@/lib/wallet-balance";
+
 import React, { useState, useEffect, useMemo } from "react";
 import { 
   Building, 
@@ -201,7 +203,7 @@ export default function CompanySuperAdminPage() {
     total_distributors: 3,
     total_retailers: 2,
     total_operators: 1,
-    master_pool_inr: 3387750,
+    master_pool_inr: null as number | null,
     pending_utrs: 2,
     earned_margin_today: 1470
   });
@@ -1542,7 +1544,7 @@ export default function CompanySuperAdminPage() {
                 <Wallet className="w-4 h-4 text-emerald-400" />
               </div>
               <div className="text-2xl font-black font-mono text-emerald-400">
-                ₹{stats.master_pool_inr.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                {formatWalletBalance(stats.master_pool_inr)}
               </div>
               <div className="text-[11px] text-amber-300 font-semibold mt-1 flex items-center">
                 <Clock className="w-3 h-3 mr-1" /> {stats.pending_utrs} pending UTR approvals

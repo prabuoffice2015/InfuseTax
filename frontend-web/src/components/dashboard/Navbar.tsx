@@ -1,5 +1,7 @@
 "use client";
 
+import { formatWalletBalance } from "@/lib/wallet-balance";
+
 import React, { useState } from "react";
 import Link from "next/link";
 import { 
@@ -24,13 +26,11 @@ import { useRouter } from "next/navigation";
 interface NavbarProps {
   userTitle?: string;
   userCode?: string;
-  walletBalance?: number;
 }
 
 export default function Navbar({
   userTitle = "Ramesh Kumar",
-  userCode = "INF1029",
-  walletBalance = 48750.00
+  userCode = "INF1029"
 }: NavbarProps) {
   const router = useRouter();
   // Notifications & Global Search State
@@ -413,7 +413,7 @@ export default function Navbar({
                 <div>
                   <div className="text-[9px] uppercase tracking-wider text-slate-400 font-bold leading-none">Wallet Balance</div>
                   <div className="text-xs sm:text-sm font-extrabold text-white font-mono leading-tight">
-                    ₹{(liveWallet !== null ? liveWallet : (activeUser?.wallet !== undefined ? activeUser.wallet : walletBalance)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                    {formatWalletBalance(liveWallet)}
                   </div>
                 </div>
               </div>

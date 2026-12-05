@@ -1,5 +1,7 @@
 "use client";
 
+import { formatWalletBalance } from "@/lib/wallet-balance";
+
 import { getInvoiceDateBounds } from "@/lib/invoice-dates";
 
 import React, { useState, useEffect, useMemo } from "react";
@@ -118,7 +120,7 @@ export default function RetailerDashboardPage() {
 
   const [selectedReceipt, setSelectedReceipt] = useState<ReceiptData | null>(null);
   const [showUpiModal, setShowUpiModal] = useState<boolean>(false);
-  const [counterWalletBalance, setCounterWalletBalance] = useState<number>(48750.00);
+  const [counterWalletBalance, setCounterWalletBalance] = useState<number | null>(null);
   const [userProfile, setUserProfile] = useState<any>(null);
 
   // -------------------------------------------------------------
@@ -386,7 +388,7 @@ export default function RetailerDashboardPage() {
     }
     const monthLabel = retMonthOptions.find(m => m.key === retSelectedMonth)?.label || retSelectedMonth;
     const serviceFee = getServicePrice("gstr_filing").tier3_price;
-    if (!confirm(`Are you sure you want to submit Monthly GST Return (${gstrReturnType}) for ${targetCust.name} (${monthLabel})?\n\nThis will deduct the wholesale fee (₹${serviceFee.toFixed(2)}) from your counter wallet balance (₹${counterWalletBalance.toFixed(2)}) and route the return with all ${retCustomerInvoices.length} attached invoices to Admin for verification and receipt upload.`)) {
+    if (!confirm(`Are you sure you want to submit Monthly GST Return (${gstrReturnType}) for ${targetCust.name} (${monthLabel})?\n\nThis will deduct the wholesale fee (₹${serviceFee.toFixed(2)}) from your counter wallet balance (${formatWalletBalance(counterWalletBalance)}) and route the return with all ${retCustomerInvoices.length} attached invoices to Admin for verification and receipt upload.`)) {
       return;
     }
     setIsGstrSubmitting(true);
@@ -1499,7 +1501,7 @@ export default function RetailerDashboardPage() {
         isOpen={showUpiModal} 
         onClose={() => setShowUpiModal(false)} 
         onSuccess={(amt, txn) => {
-          setCounterWalletBalance(prev => prev + amt);
+          setCounterWalletBalance(prev => prev === null ? null : prev + amt);
           setShowUpiModal(false);
           showToast(`✓ Wallet credited with ₹${amt.toLocaleString('en-IN')} (Txn: ${txn})`);
         }}
@@ -1540,7 +1542,7 @@ export default function RetailerDashboardPage() {
           <div className="bg-white/10 backdrop-blur-md px-5 py-3 rounded-2xl border border-white/20 text-right">
             <div className="text-xs text-blue-200 font-medium">Store Working Wallet</div>
             <div className="text-2xl font-black text-emerald-400 tracking-tight font-mono">
-              ₹{counterWalletBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+              {formatWalletBalance(counterWalletBalance)}
             </div>
           </div>
           <button
@@ -1568,7 +1570,7 @@ export default function RetailerDashboardPage() {
                 <span className="text-xs font-bold uppercase tracking-wider">Store Wallet Float</span>
                 <Wallet className="w-4 h-4 text-emerald-600" />
               </div>
-              <div className="text-2xl font-black text-slate-900">₹{counterWalletBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+              <div className="text-2xl font-black text-slate-900">{formatWalletBalance(counterWalletBalance)}</div>
               <button onClick={() => setShowUpiModal(true)} className="text-[11px] text-blue-600 font-bold hover:underline mt-1 flex items-center cursor-pointer">
                 + Top Up Via UPI QR
               </button>
@@ -1749,7 +1751,7 @@ export default function RetailerDashboardPage() {
                 Counter Liquidity Float
               </span>
               <h2 className="text-3xl font-black mt-2 font-mono">
-                ₹{counterWalletBalance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                {formatWalletBalance(counterWalletBalance)}
               </h2>
               <p className="text-xs text-emerald-200 mt-1">Available balance for instant statutory compliance payments</p>
             </div>

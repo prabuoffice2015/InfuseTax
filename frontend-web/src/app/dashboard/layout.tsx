@@ -27,14 +27,14 @@ export default function DashboardLayout({
   const getUserDetails = () => {
     switch (role) {
       case "super_admin":
-        return { name: "TaxPartner Super Admin", code: "SUPER_01", balance: 2500000.00 };
+        return { name: "TaxPartner Super Admin", code: "SUPER_01" };
       case "admin":
-        return { name: "Apex Zonal Admin", code: "ADM_882", balance: 450000.00 };
+        return { name: "Apex Zonal Admin", code: "ADM_882" };
       case "customer":
-        return { name: "Customer Client Portal", code: "CUST_01", balance: 0.00 };
+        return { name: "Customer Client Portal", code: "CUST_01" };
       case "retailer":
       default:
-        return { name: "Ramesh Digital Seva", code: "RET_1029", balance: 48750.00 };
+        return { name: "Ramesh Digital Seva", code: "RET_1029" };
     }
   };
 
@@ -48,11 +48,7 @@ export default function DashboardLayout({
 
         {/* Main Content Area */}
         <div className="flex-1 flex flex-col min-w-0">
-          <Navbar 
-            userTitle={user.name} 
-            userCode={user.code} 
-            walletBalance={user.balance} 
-          />
+          <Navbar userTitle={user.name} userCode={user.code} />
 
           <main className="p-4 sm:p-6 md:p-8 flex-1 overflow-y-auto">
             <div className="max-w-7xl mx-auto">
