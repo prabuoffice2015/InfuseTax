@@ -231,7 +231,7 @@ class DashboardController {
                            u.role, u.city, u.state, u.status, u.parent_id,
                            u.shop_name, u.address, u.address_proof_url, u.bank_details,
                            u.income_tax_login_id, u.income_tax_password, u.gst_login_id, u.gst_password, u.user_code,
-                           u.enabled_modules, COALESCE(u.permissions, 'all') as permissions,
+                           u.enabled_modules, COALESCE(CAST(u.permissions AS text), 'all') as permissions,
                            p.full_name as parent_name, p.shop_name as parent_shop_name, p.email as parent_email,
                            COALESCE(w.balance, 0.00) as wallet,
                            'VERIFIED' as kyc,
@@ -589,7 +589,7 @@ class DashboardController {
 
                 $sql = "
                     SELECT u.id, u.tenant_id, u.full_name as name, u.email, u.mobile as contact,
-                           u.role, u.city, u.state, u.status, u.parent_id, COALESCE(u.permissions, 'all') as permissions,
+                           u.role, u.city, u.state, u.status, u.parent_id, COALESCE(CAST(u.permissions AS text), 'all') as permissions,
                            COALESCE(w.balance, 0.00) as wallet,
                            t.company_name as tenant_name, t.code as tenant_code,
                            (SELECT COUNT(*) FROM users d WHERE d.parent_id = u.id) as sub_staff,
@@ -1623,7 +1623,7 @@ class DashboardController {
             $stmt = $pdo->prepare("
                 SELECT u.id, u.full_name as name, u.email, u.mobile, u.role, u.city, u.state, u.status, 
                        u.shop_name, u.address, u.address_proof_url, u.income_tax_login_id, u.income_tax_password, u.gst_login_id, u.gst_password, u.user_code,
-                       COALESCE(u.permissions, 'all') as permissions,
+                       COALESCE(CAST(u.permissions AS text), 'all') as permissions,
                        COALESCE(w.balance, 0.00) as wallet,
                        to_char(u.created_at, 'DD Mon YYYY') as onboarded_date
                 FROM users u

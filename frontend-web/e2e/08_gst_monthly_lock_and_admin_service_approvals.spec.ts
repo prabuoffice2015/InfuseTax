@@ -1,15 +1,20 @@
 import { test, expect } from '@playwright/test';
 import { loginAs } from './helpers/auth';
+import { TEST_USERS } from './fixtures/test-data';
 
 test.describe('08 - Monthly GST Return Lock & Admin Service Approvals Flow', () => {
 
   test('should execute complete workflow: Retailer submits monthly return -> Customer month locked -> Admin lists with wallet fee & approves', async ({ page }) => {
+    test.setTimeout(60_000);
     // Automatically accept any browser confirmation dialogs (e.g. window.confirm)
     page.on('dialog', async (dialog) => {
       await dialog.accept();
     });
 
-    const testMonth = '2026-11';
+    const currentDate = new Date();
+    const filingDate = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1);
+    const testMonth = `${filingDate.getFullYear()}-${String(filingDate.getMonth() + 1).padStart(2, '0')}`;
+    const monthLabel = filingDate.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 
     // -------------------------------------------------------------------------
     // Step 1: Retailer logs in and navigates to GST Filing desk
@@ -22,21 +27,24 @@ test.describe('08 - Monthly GST Return Lock & Admin Service Approvals Flow', () 
     await gstFilingNav.click();
     await page.waitForLoadState('networkidle');
 
-    // Select customer Ligadesshwaren p (Customer) from customer dropdown
+    // Select the same customer who later verifies the month lock.
     const customerSelect = page.locator('select').filter({ hasText: /Choose Customer/i });
     await expect(customerSelect).toBeVisible({ timeout: 10000 });
-    const optionVal = await customerSelect.locator('option').filter({ hasText: /Ligadesshwaren/i }).getAttribute('value');
-    if (optionVal) await customerSelect.selectOption(optionVal);
+    const customerOption = customerSelect.locator('option').filter({ hasText: TEST_USERS.sailesh.name });
+    await expect(customerOption).toHaveCount(1);
+    await customerSelect.selectOption({ label: (await customerOption.innerText()).trim() });
     await page.waitForTimeout(1000);
 
-    // Select November 2026 from Return Month dropdown
-    const monthSelect = page.locator('select').filter({ hasText: /November 2026/i });
+    // Select the previous month from the return month dropdown.
+    const monthOption = page.locator(`option[value="${testMonth}"]`);
+    const monthSelect = page.locator('select').filter({ has: monthOption });
     await expect(monthSelect).toBeVisible({ timeout: 10000 });
     await monthSelect.selectOption(testMonth);
     await page.waitForTimeout(1500);
 
     // Check if return was already submitted or submit it now
-    const alreadySubmitted = await page.getByText(/Monthly GST Return for November 2026 Under Admin Review/i).isVisible();
+    const reviewBanner = page.getByText(`Monthly GST Return for ${monthLabel} Under Admin Review`, { exact: false });
+    const alreadySubmitted = await reviewBanner.isVisible();
 
     if (!alreadySubmitted) {
       // Fill GSTR return form
@@ -51,9 +59,7 @@ test.describe('08 - Monthly GST Return Lock & Admin Service Approvals Flow', () 
       await submitReturnBtn.click();
 
       // Verify review banner
-      await expect(
-        page.getByText(/Monthly GST Return for November 2026 Under Admin Review/i)
-      ).toBeVisible({ timeout: 15000 });
+      await expect(reviewBanner).toBeVisible({ timeout: 15000 });
     }
 
     // Verify Month Locked badge is shown on Retailer desk
@@ -81,14 +87,13 @@ test.describe('08 - Monthly GST Return Lock & Admin Service Approvals Flow', () 
     // Verify GST Daily Invoices Desk is present
     await expect(page.getByText('GST Daily Invoices Desk (Month-Wise)')).toBeVisible({ timeout: 10000 });
 
-    // Select test month (November 2026) from customer month selector
-    const custMonthSelect = page.locator('select').filter({ hasText: /November 2026/i });
+    const custMonthSelect = page.locator('select').filter({ has: monthOption });
     await expect(custMonthSelect).toBeVisible({ timeout: 10000 });
     await custMonthSelect.selectOption(testMonth);
     await page.waitForTimeout(1500);
 
     // Verify Customer sees Under Review / Submitted banner
-    await expect(page.getByText(/Monthly GST Return for November 2026 Submitted/i)).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(`Monthly GST Return for ${monthLabel} Submitted`, { exact: false })).toBeVisible({ timeout: 10000 });
 
     // Verify Customer sees "Month Locked (Return Submitted)" badge
     await expect(page.getByText(/Month Locked \(Return Submitted\)/i)).toBeVisible({ timeout: 10000 });
@@ -108,7 +113,7 @@ test.describe('08 - Monthly GST Return Lock & Admin Service Approvals Flow', () 
         },
         body: JSON.stringify({
           month: month,
-          invoice_date: '2026-11-23',
+          invoice_date: `${month}-01`,
           invoice_title: 'Blocked Daily Invoice',
           invoice_number: 'INV-BLOCKED-99',
           file_url: 'https://example.com/blocked_invoice.pdf'
@@ -148,7 +153,9 @@ test.describe('08 - Monthly GST Return Lock & Admin Service Approvals Flow', () 
     await expect(page.getByText('Fee (₹)')).toBeVisible();
 
     // Locate the row for our submitted Monthly GST Return
-    const monthlyReturnRow = page.locator('tr').filter({ hasText: /Monthly GST Return/i }).first();
+    const monthlyReturnRow = page.getByRole('row')
+      .filter({ hasText: /Monthly GST Return/i })
+      .filter({ hasText: TEST_USERS.sailesh.name });
     await expect(monthlyReturnRow).toBeVisible({ timeout: 10000 });
 
     // Verify wallet amount is displayed in the table (₹350.00)
@@ -163,12 +170,15 @@ test.describe('08 - Monthly GST Return Lock & Admin Service Approvals Flow', () 
     await expect(page.getByText('Debited Wallet Fee')).toBeVisible({ timeout: 5000 });
     await expect(page.getByText('₹350.00').first()).toBeVisible({ timeout: 5000 });
 
-    // Approve the monthly return if approval button exists
-    const approveBtn = page.locator('button').filter({ hasText: /Approve Application|Approve Service/i }).first();
-    if (await approveBtn.isVisible()) {
-      await approveBtn.click();
-      await page.waitForTimeout(1000);
-    }
+    await page.getByRole('button', { name: /Approve & Upload Verified Document/i }).click();
+    const approval = page.waitForResponse(response =>
+      response.url().endsWith('/api/v1/service-approvals/approve') && response.request().method() === 'POST'
+    );
+    await page.getByRole('button', { name: 'Confirm Approval & Issue Certificate' }).click();
+    const approvalResponse = await approval;
+    expect(approvalResponse.ok()).toBeTruthy();
+    expect(await approvalResponse.json()).toMatchObject({ status: 'success' });
+    await expect(page.getByText(/approved and verified document attached/i)).toBeVisible();
   });
 
 });
