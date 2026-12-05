@@ -19,7 +19,7 @@ export default function Sidebar({ currentRole = "admin" }: SidebarProps) {
   const searchParams = useSearchParams();
   const [mounted, setMounted] = useState(false);
   const [activeUserRole, setActiveUserRole] = useState(currentRole);
-  const [enabledServices, setEnabledServices] = useState<string[]>([]);
+  const [enabledServices, setEnabledServices] = useState<string[] | null>(null);
 
   useEffect(() => {
     setMounted(true);

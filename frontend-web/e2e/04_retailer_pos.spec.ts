@@ -83,3 +83,53 @@ test.describe('04 - Retailer POS Desk & Wallet Controls', () => {
     await expect(invoicesTableHeading.first()).toBeVisible({ timeout: 5000 });
   });
 });
+
+test('Quick Launch never shows disabled services during login or reload', async ({ page }) => {
+  let releaseProfile = () => {};
+  const holdProfile = () => new Promise<void>(resolve => { releaseProfile = resolve; });
+  let profileReady = holdProfile();
+
+  await page.route('**/api/v1/auth/profile', async route => {
+    const response = await route.fetch();
+    const profile = await response.json();
+    await profileReady;
+    await route.fulfill({
+      response,
+      json: {
+        ...profile,
+        user: { ...profile.user, enabled_services: 'overview,gstr_filing,reports' },
+      },
+    });
+  });
+
+  const quickLaunch = page.getByRole('heading', { name: 'Quick Launch Counter Services' }).locator('../..');
+  const checkCards = async () => {
+    await expect(quickLaunch.getByRole('status')).toHaveText('Loading available services…');
+    await expect(quickLaunch.getByRole('button')).toHaveCount(0);
+    await expect(page.locator('aside nav').getByRole('link', { name: /PAN Card|Passport/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Quick search' }).click();
+    const search = page.getByRole('dialog', { name: 'Dashboard search' });
+    await expect(search.getByRole('link', { name: /PAN Card|Passport/ })).toHaveCount(0);
+    await search.getByRole('textbox').press('Escape');
+    releaseProfile();
+    await expect(quickLaunch.getByRole('button')).toHaveCount(2);
+    await expect(quickLaunch.getByRole('button', { name: /GST Filing/ })).toBeVisible();
+    await expect(quickLaunch.getByRole('button', { name: /Store Reports/ })).toBeVisible();
+    await expect(quickLaunch.getByRole('button', { name: /PAN Card|Passport|Eseva Services/ })).toHaveCount(0);
+  };
+
+  try {
+    await loginAs(page, 'retailer');
+    await checkCards();
+    profileReady = holdProfile();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await checkCards();
+    for (const desk of ['pan', 'passport']) {
+      await page.goto(`/dashboard/retailer?desk=${desk}`, { waitUntil: 'domcontentloaded' });
+      await expect(page.getByRole('heading', { name: /PAN Card Application Desk|Indian Passport Application Desk/ })).toHaveCount(0);
+      await expect(page).toHaveURL(/desk=overview/);
+    }
+  } finally {
+    releaseProfile();
+  }
+});

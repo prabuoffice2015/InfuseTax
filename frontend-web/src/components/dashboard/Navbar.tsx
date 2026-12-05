@@ -37,6 +37,7 @@ export default function Navbar({
   const [showNotifications, setShowNotifications] = useState(false);
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [globalSearchTerm, setGlobalSearchTerm] = useState("");
+  const [searchProfile, setSearchProfile] = useState<{ role: string; services: string[] | null } | null>(null);
   const [notificationsList, setNotificationsList] = useState<any[]>([]);
   const [unreadNotifCount, setUnreadNotifCount] = useState<number>(0);
   const [isNotifLoading, setIsNotifLoading] = useState<boolean>(false);
@@ -103,6 +104,13 @@ export default function Navbar({
       const { ok, data } = await secureApiCall("/api/v1/auth/profile");
       if (ok && data.user) {
         setActiveUser(data.user);
+        const permissions = typeof data.user.enabled_services === "string" && data.user.enabled_services.trim()
+          ? data.user.enabled_services.split(",").map((service: string) => service.trim()).filter(Boolean)
+          : data.user.permissions;
+        setSearchProfile({
+          role: data.user.role,
+          services: Array.isArray(permissions) ? permissions : null,
+        });
         if (data.user.wallet !== undefined && data.user.wallet !== null) {
           setLiveWallet(parseFloat(data.user.wallet));
         }
@@ -161,11 +169,9 @@ export default function Navbar({
   }, []);
 
   const searchTerm = globalSearchTerm.trim().toLowerCase();
-  const searchResults = activeUser?.role
-    ? getDashboardNavItems(
-        activeUser.role,
-        activeUser.enabled_services?.split(",").map(service => service.trim()) ?? activeUser.permissions ?? [],
-      ).filter(item => item.label.toLowerCase().includes(searchTerm))
+  const searchResults = searchProfile?.role
+    ? getDashboardNavItems(searchProfile.role, searchProfile.services)
+        .filter(item => item.label.toLowerCase().includes(searchTerm))
     : [];
 
   React.useEffect(() => {

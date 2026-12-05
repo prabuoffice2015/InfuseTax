@@ -86,10 +86,11 @@ function getRoleNavItems(userRole: string): DashboardNavItem[] {
     }
 }
 
-export function getDashboardNavItems(userRole: string, enabledServices: string[]) {
+export function getDashboardNavItems(userRole: string, enabledServices: string[] | null) {
   return getRoleNavItems(userRole).filter(item => {
     if (!item.permKey || item.permKey === "overview") return true;
-    if (enabledServices.length === 0 || enabledServices.includes("all")) return true;
+    if (!enabledServices) return false;
+    if (enabledServices.includes("all")) return true;
     return enabledServices.includes(item.permKey) || (item.altKey && enabledServices.includes(item.altKey));
   });
 }

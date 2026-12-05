@@ -70,7 +70,7 @@ import {
   ITR_SLOTS 
 } from "@/components/dashboard/BulkUploadDesk";
 import { useRouter, useSearchParams } from "next/navigation";
-import { getAuthToken, getAuthUser } from "@/lib/auth";
+import { getAuthToken } from "@/lib/auth";
 import { secureApiCall } from "@/lib/crypto";
 
 export default function RetailerDashboardPage() {
@@ -82,11 +82,13 @@ export default function RetailerDashboardPage() {
   const [pricingList, setPricingList] = useState<any[]>([]);
   const [activeDesk, setActiveDesk] = useState<string>(currentDeskParam || "overview");
 
-  const [tenantPermissions, setTenantPermissions] = useState<string[]>([]);
+  const [tenantPermissions, setTenantPermissions] = useState<string[] | null>(null);
+  const [permissionsLoadFailed, setPermissionsLoadFailed] = useState(false);
 
   const isPermitted = (permKey: string, altKey?: string) => {
     if (permKey === "overview") return true;
-    if (tenantPermissions.length === 0 || tenantPermissions.includes("all")) return true;
+    if (!tenantPermissions) return false;
+    if (tenantPermissions.includes("all")) return true;
     return tenantPermissions.includes(permKey) || (altKey ? tenantPermissions.includes(altKey) : false);
   };
 
@@ -97,7 +99,7 @@ export default function RetailerDashboardPage() {
   }, [currentDeskParam]);
 
   useEffect(() => {
-    if (tenantPermissions.length > 0 && !tenantPermissions.includes("all")) {
+    if (tenantPermissions && !tenantPermissions.includes("all")) {
       if (activeDesk !== "overview" && !isPermitted(activeDesk)) {
         setActiveDesk("overview");
         router.push("/dashboard/retailer?desk=overview");
@@ -465,7 +467,7 @@ export default function RetailerDashboardPage() {
 
   // Auto-redirect to first permitted desk if current desk is disabled
   useEffect(() => {
-    if (tenantPermissions.length > 0 && !tenantPermissions.includes("all")) {
+    if (tenantPermissions && !tenantPermissions.includes("all")) {
       const allDesks = [
         { id: "gst_reg", permKey: "gst_registration" },
         { id: "itr", permKey: "itr_filing" },
@@ -556,9 +558,8 @@ export default function RetailerDashboardPage() {
 
     try {
       const [
-        pRes, fRes, sRes, prRes, aRes, saRes, rRes, lRes, esRes
+        fRes, sRes, prRes, aRes, saRes, rRes, lRes, esRes
       ] = await Promise.allSettled([
-        secureApiCall("/api/v1/auth/profile"),
         secureApiCall("/api/v1/filings/recent"),
         secureApiCall("/api/v1/retailer/operators"),
         secureApiCall("/api/v1/pricing"),
@@ -566,25 +567,31 @@ export default function RetailerDashboardPage() {
         secureApiCall("/api/v1/service-approvals/list"),
         secureApiCall("/api/v1/wallet/requests"),
         secureApiCall("/api/v1/admin/audit-ledger"),
-        secureApiCall("/api/v1/services/esevai/list")
+        secureApiCall("/api/v1/services/esevai/list"),
+        secureApiCall("/api/v1/auth/profile").then(({ ok, data }) => {
+          const user = ok ? data?.user : null;
+          if (!user) {
+            setPermissionsLoadFailed(true);
+            return;
+          }
+          const permissions = typeof user.enabled_services === "string" && user.enabled_services.trim()
+            ? user.enabled_services.split(",").map((service: string) => service.trim()).filter(Boolean)
+            : user.permissions;
+          if (Array.isArray(permissions)) {
+            setTenantPermissions(permissions);
+            setPermissionsLoadFailed(false);
+          } else {
+            setPermissionsLoadFailed(true);
+          }
+          setUserProfile(user);
+          if (user.wallet != null) {
+            setCounterWalletBalance(parseFloat(user.wallet));
+          }
+        }).catch(() => setPermissionsLoadFailed(true))
       ]);
 
       if (esRes.status === "fulfilled" && esRes.value.ok && esRes.value.data?.applications) {
         setEsevaiList(esRes.value.data.applications);
-      }
-
-      if (pRes.status === "fulfilled" && pRes.value.ok && pRes.value.data?.user) {
-        const u = pRes.value.data.user;
-        setUserProfile(u);
-        if (u.wallet !== undefined && u.wallet !== null) {
-          setCounterWalletBalance(parseFloat(u.wallet));
-        }
-        if (u.enabled_services) {
-          const list = u.enabled_services.split(",").map((s: string) => s.trim());
-          setTenantPermissions(list);
-        } else if (Array.isArray(u.permissions)) {
-          setTenantPermissions(u.permissions);
-        }
       }
 
       if (fRes.status === "fulfilled" && fRes.value.ok && fRes.value.data?.filings) {
@@ -1604,7 +1611,12 @@ export default function RetailerDashboardPage() {
               <p className="text-xs text-slate-500">Initiate compliance filing, onboard customer, or issue government certificates</p>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div aria-busy={!tenantPermissions && !permissionsLoadFailed} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              {!tenantPermissions && (
+                <p role="status" className="col-span-full text-xs text-slate-500">
+                  {permissionsLoadFailed ? "Unable to load available services. Refresh store data to retry." : "Loading available services…"}
+                </p>
+              )}
               {isPermitted("customer_desk", "customers") && (
                 <button
                   onClick={() => { setShowAddCustomerModal(true); }}
@@ -2030,7 +2042,7 @@ export default function RetailerDashboardPage() {
       {/* ========================================================================= */}
       {/* DESK: PAN CARD DESK (Handwritten Note 1)                                   */}
       {/* ========================================================================= */}
-      {activeDesk === "pan" && (
+      {activeDesk === "pan" && isPermitted("pan_card", "pan") && (
         <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/80 shadow-xs space-y-6 max-w-2xl">
           <div className="border-b border-slate-100 pb-4">
             <span className="px-2.5 py-0.5 bg-rose-100 text-rose-800 border border-rose-200 rounded-full text-[10px] font-extrabold uppercase tracking-wider">
@@ -2133,7 +2145,7 @@ export default function RetailerDashboardPage() {
       {/* ========================================================================= */}
       {/* DESK: PASSPORT ASSISTANCE DESK (Handwritten Note 1)                       */}
       {/* ========================================================================= */}
-      {activeDesk === "passport" && (
+      {activeDesk === "passport" && isPermitted("passport") && (
         <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/80 shadow-xs space-y-6 max-w-2xl">
           <div className="border-b border-slate-100 pb-4">
             <span className="px-2.5 py-0.5 bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-full text-[10px] font-extrabold uppercase tracking-wider">
@@ -3972,7 +3984,7 @@ export default function RetailerDashboardPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    const allowed = ["gst_registration", "itr_filing", "gstr_filing", "reports"].filter(k => tenantPermissions.length === 0 || tenantPermissions.includes("all") || tenantPermissions.includes(k));
+                    const allowed = ["gst_registration", "itr_filing", "gstr_filing", "reports"].filter(k => isPermitted(k));
                     setStaffPermsList(allowed);
                   }}
                   className="text-[11px] font-bold text-blue-700 hover:underline cursor-pointer"
@@ -3989,7 +4001,7 @@ export default function RetailerDashboardPage() {
                   { key: "gstr_filing", label: "3. GST Return Filing", desc: "Allow filing GSTR-1 & GSTR-3B statements" },
                   { key: "reports", label: "4. Shift Wallet Report", desc: "Allow viewing shift transaction logs & float audit" }
                 ].map((item) => {
-                  const isAllowedByRetailer = tenantPermissions.length === 0 || tenantPermissions.includes("all") || tenantPermissions.includes(item.key);
+                  const isAllowedByRetailer = isPermitted(item.key);
                   const isChecked = staffPermsList.includes(item.key) || staffPermsList.includes("all");
 
                   return (
