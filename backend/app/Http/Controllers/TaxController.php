@@ -1590,7 +1590,7 @@ class TaxController {
                 'filing_id'  => $filing['id'] ?? $arn,
                 'ack_number' => $arn,
                 'arn'        => $arn,
-                'status'     => 'PENDING_APPROVAL',
+                'filing_status' => 'PENDING_APPROVAL',
                 'balance'    => $newBalance
             ], 201);
         } catch (\Throwable $e) {
@@ -1727,7 +1727,7 @@ class TaxController {
                 'message'    => "✓ Monthly IT Filing for {$customer['full_name']} ({$month}) submitted successfully! ₹" . number_format($portalFee, 2) . " deducted from wallet.",
                 'filing_id'  => $filing['id'] ?? $ack,
                 'ack_number' => $ack,
-                'status'     => 'PENDING_APPROVAL',
+                'filing_status' => 'PENDING_APPROVAL',
                 'balance'    => $newBalance
             ], 201);
         } catch (\Throwable $e) {
