@@ -18,6 +18,7 @@ import {
 import { Language, languageNames } from "@/lib/i18n";
 import { getAuthUser, getAuthToken, clearAuthSession } from "@/lib/auth";
 import { secureApiCall } from "@/lib/crypto";
+import { getDashboardNavItems } from "./dashboard-navigation";
 import { useRouter } from "next/navigation";
 
 interface NavbarProps {
@@ -68,7 +69,7 @@ export default function Navbar({
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [profileTab, setProfileTab] = useState<"profile" | "password" | "pin">("profile");
   const [currentLang, setCurrentLang] = useState<Language>("en");
-  const [activeUser, setActiveUser] = useState<{ name: string; email: string; role: string; wallet?: number; mobile?: string; city?: string; state?: string; tenant?: string } | null>(null);
+  const [activeUser, setActiveUser] = useState<{ name: string; email: string; role: string; enabled_services?: string; permissions?: string[]; wallet?: number; mobile?: string; city?: string; state?: string; tenant?: string } | null>(null);
   const [utrAmount, setUtrAmount] = useState("");
   const [utrNo, setUtrNo] = useState("");
   const [selectedBank, setSelectedBank] = useState("HDFC Bank (A/c: 50200012345678, IFSC: HDFC0001234)");
@@ -144,6 +145,7 @@ export default function Navbar({
     const handleNotifUpdated = () => fetchLiveNotifications();
 
     window.addEventListener("infusetax_wallet_updated", handleWalletUpdated);
+    window.addEventListener("infusetax_permissions_updated", handleWalletUpdated);
     window.addEventListener("infusetax_notification_updated", handleNotifUpdated);
 
     const notifInterval = setInterval(() => {
@@ -152,9 +154,29 @@ export default function Navbar({
 
     return () => {
       window.removeEventListener("infusetax_wallet_updated", handleWalletUpdated);
+      window.removeEventListener("infusetax_permissions_updated", handleWalletUpdated);
       window.removeEventListener("infusetax_notification_updated", handleNotifUpdated);
       clearInterval(notifInterval);
     };
+  }, []);
+
+  const searchTerm = globalSearchTerm.trim().toLowerCase();
+  const searchResults = activeUser?.role
+    ? getDashboardNavItems(
+        activeUser.role,
+        activeUser.enabled_services?.split(",").map(service => service.trim()) ?? activeUser.permissions ?? [],
+      ).filter(item => item.label.toLowerCase().includes(searchTerm))
+    : [];
+
+  React.useEffect(() => {
+    const handleSearchShortcut = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
+      event.preventDefault();
+      setGlobalSearchTerm("");
+      setShowSearchModal(true);
+    };
+    window.addEventListener("keydown", handleSearchShortcut);
+    return () => window.removeEventListener("keydown", handleSearchShortcut);
   }, []);
 
   // Security PIN State
@@ -346,16 +368,18 @@ export default function Navbar({
             <span className="text-xs font-bold text-blue-900 font-mono">Tenant: {activeUser?.tenant || "TAXPARTNER"}</span>
           </div>
 
-          <div 
-            onClick={() => setShowSearchModal(true)}
+          <button
+            type="button"
+            aria-label="Quick search"
+            onClick={() => { setGlobalSearchTerm(""); setShowSearchModal(true); }}
             className="hidden md:flex items-center justify-between px-3 py-1.5 bg-slate-100/80 hover:bg-slate-200/60 rounded-xl border border-slate-200/60 w-56 cursor-pointer transition-colors"
           >
-            <div className="flex items-center space-x-2">
+            <span className="flex items-center space-x-2">
               <Search className="w-3.5 h-3.5 text-slate-400" />
               <span className="text-xs text-slate-500">Quick search...</span>
-            </div>
+            </span>
             <kbd className="text-[10px] font-mono bg-white border border-slate-300 rounded px-1 text-slate-400">Ctrl+K</kbd>
-          </div>
+          </button>
 
           {/* Regional Language Switcher */}
           <div className="hidden sm:flex items-center space-x-1 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl">
@@ -936,7 +960,7 @@ export default function Navbar({
       {/* Global Command Search Modal */}
       {showSearchModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-start justify-center p-4 pt-20">
-          <div className="bg-white rounded-3xl max-w-xl w-full p-4 shadow-2xl border border-slate-200 space-y-4">
+          <div role="dialog" aria-modal="true" aria-label="Dashboard search" className="bg-white rounded-3xl max-w-xl w-full p-4 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center space-x-3 px-3 py-2 bg-slate-100 rounded-2xl border border-slate-200">
               <Search className="w-4 h-4 text-slate-500" />
               <input
@@ -944,33 +968,28 @@ export default function Navbar({
                 autoFocus
                 value={globalSearchTerm}
                 onChange={(e) => setGlobalSearchTerm(e.target.value)}
-                placeholder="Search tax services, tenant companies, users, or audit logs..."
+                aria-label="Search dashboard pages"
+                placeholder="Search dashboard pages..."
+                onKeyDown={(e) => { if (e.key === "Escape") setShowSearchModal(false); }}
                 className="bg-transparent text-sm text-slate-900 font-semibold focus:outline-none w-full"
               />
               <button onClick={() => setShowSearchModal(false)} className="text-xs font-bold text-slate-400 hover:text-slate-700">ESC</button>
             </div>
 
-            <div className="p-2 space-y-1">
+            <div className="p-2 space-y-1 max-h-[60vh] overflow-y-auto">
               <div className="text-[10px] font-bold text-slate-400 uppercase px-2 mb-1">Quick Shortcuts</div>
-              {[
-                { title: "Platform Overview", desc: "KPIs, liquidity pool & company breakdown", href: "/dashboard/company?tab=overview" },
-                { title: "Company Creation & Management", desc: "Deploy white-label tenant companies", href: "/dashboard/company?tab=companies" },
-                { title: "Company Users (T2/T3/T4)", desc: "Manage downline network user directory", href: "/dashboard/company?tab=company-users" },
-                { title: "Tier 2 Pricing Setup", desc: "Configure base costs for 6 compliance services", href: "/dashboard/company?tab=pricing" },
-                { title: "Bank UTR Approvals", desc: "Review and credit pending wallet deposits", href: "/dashboard/company?tab=utr" },
-                { title: "Master Financial Audit Ledger", desc: "Immutable double-entry transaction trail", href: "/dashboard/company?tab=ledger" },
-              ]
-                .filter(item => !globalSearchTerm || item.title.toLowerCase().includes(globalSearchTerm.toLowerCase()) || item.desc.toLowerCase().includes(globalSearchTerm.toLowerCase()))
-                .map((item, idx) => (
+              {searchResults.length === 0 && (
+                <p className="px-2 py-3 text-xs text-slate-500">No matching pages.</p>
+              )}
+              {searchResults.map(item => (
                   <Link
-                    key={idx}
+                    key={item.href}
                     href={item.href}
                     onClick={() => setShowSearchModal(false)}
                     className="flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-100 transition-colors group"
                   >
                     <div>
-                      <div className="text-xs font-bold text-slate-900 group-hover:text-blue-700">{item.title}</div>
-                      <div className="text-[11px] text-slate-500">{item.desc}</div>
+                      <div className="text-xs font-bold text-slate-900 group-hover:text-blue-700">{item.label}</div>
                     </div>
                     <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-700" />
                   </Link>

@@ -93,6 +93,8 @@ export default function CustomerDashboardPage() {
 
   // Invoice Upload Modal State
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [uploadMonth, setUploadMonth] = useState("");
+  const [lockedUploadMonths, setLockedUploadMonths] = useState<string[] | null>(null);
   const [invoiceForm, setInvoiceForm] = useState({
     invoice_date: new Date().toISOString().slice(0, 10),
     invoice_title: "",
@@ -167,10 +169,36 @@ export default function CustomerDashboardPage() {
     }
   }, [selectedMonth]);
 
+  const chooseUploadMonth = (month: string) => {
+    setUploadMonth(month);
+    setInvoiceForm(form => ({
+      ...form,
+      invoice_date: form.invoice_date.startsWith(month + "-") ? form.invoice_date : getInvoiceDateBounds(month).min,
+    }));
+  };
+
+  const openInvoiceUpload = async () => {
+    setUploadMonth("");
+    setLockedUploadMonths(null);
+    setShowUploadModal(true);
+    const res = await secureApiCall("/api/v1/customer/invoices/locked-months");
+    if (!res.ok || !Array.isArray(res.data?.locked_months)) {
+      setShowUploadModal(false);
+      showToast("Could not load available months. Please try again.", "error");
+      return;
+    }
+
+    const locked: string[] = res.data.locked_months;
+    setLockedUploadMonths(locked);
+    const firstOpenMonth = monthOptions.find(option => !locked.includes(option.key))?.key;
+    const month = locked.includes(selectedMonth) ? firstOpenMonth : selectedMonth;
+    if (month) chooseUploadMonth(month);
+  };
+
   // Handle uploading daily invoice
   const handleUploadInvoice = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isMonthLocked) {
+    if (!uploadMonth || !lockedUploadMonths || lockedUploadMonths.includes(uploadMonth)) {
       showToast("Cannot upload invoice: Monthly return has already been submitted for this period.", "error");
       setShowUploadModal(false);
       return;
@@ -184,7 +212,7 @@ export default function CustomerDashboardPage() {
       const res = await secureApiCall("/api/v1/customer/invoices/upload", {
         method: "POST",
         body: {
-          month: selectedMonth,
+          month: uploadMonth,
           invoice_date: invoiceForm.invoice_date,
           invoice_title: invoiceForm.invoice_title || "Daily Invoice",
           invoice_number: invoiceForm.invoice_number,
@@ -205,7 +233,8 @@ export default function CustomerDashboardPage() {
           file_name: "",
           file_url: ""
         });
-        loadInvoicesForMonth(selectedMonth);
+        if (uploadMonth === selectedMonth) loadInvoicesForMonth(uploadMonth);
+        else setSelectedMonth(uploadMonth);
       } else {
         showToast(res.data?.message || "Failed to upload invoice", "error");
       }
@@ -501,14 +530,16 @@ export default function CustomerDashboardPage() {
                   </div>
                 ) : (
                   <button
-                    onClick={() => {
-                      setInvoiceForm(form => ({ ...form, invoice_date: form.invoice_date.startsWith(selectedMonth + "-") ? form.invoice_date : getInvoiceDateBounds(selectedMonth).min }));
-                      setShowUploadModal(true);
-                    }}
+                    onClick={openInvoiceUpload}
                     className="px-4 py-2 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center space-x-1.5 cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                     <span>+ Upload Daily Invoice</span>
+                  </button>
+                )}
+                {isMonthLocked && (
+                  <button type="button" onClick={openInvoiceUpload} className="text-xs font-bold text-indigo-700 hover:underline">
+                    Upload for another month
                   </button>
                 )}
               </div>
@@ -818,24 +849,39 @@ export default function CustomerDashboardPage() {
       )}
 
       {/* MODAL: UPLOAD DAILY INVOICE */}
-      {showUploadModal && !isMonthLocked && (
+      {showUploadModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-extrabold text-slate-900">Upload Daily Invoice / Bill</h3>
-                <p className="text-xs text-slate-500">Attach for month: <strong>{selectedMonthLabel}</strong></p>
               </div>
               <button onClick={() => setShowUploadModal(false)} className="text-slate-400 hover:text-slate-700 font-bold cursor-pointer">✕</button>
             </div>
 
             <form onSubmit={handleUploadInvoice} className="space-y-3.5">
+              <label className="block text-xs font-bold text-slate-700">
+                Invoice month
+                <select
+                  value={uploadMonth}
+                  onChange={(e) => chooseUploadMonth(e.target.value)}
+                  disabled={!lockedUploadMonths || !uploadMonth}
+                  className="mt-1 w-full rounded-xl border border-slate-300 bg-slate-50 p-2.5"
+                >
+                  {!uploadMonth && <option value="">{lockedUploadMonths ? "No open months" : "Checking available months…"}</option>}
+                  {monthOptions.map(option => {
+                    const locked = lockedUploadMonths?.includes(option.key);
+                    return <option key={option.key} value={option.key} disabled={locked}>{option.label}{locked ? " (Submitted)" : ""}</option>;
+                  })}
+                </select>
+              </label>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Invoice / Bill Date *</label>
                 <input
                   type="date"
                   required
-                  {...getInvoiceDateBounds(selectedMonth)}
+                  disabled={!uploadMonth}
+                  {...(uploadMonth ? getInvoiceDateBounds(uploadMonth) : {})}
                   value={invoiceForm.invoice_date}
                   onChange={(e) => setInvoiceForm({ ...invoiceForm, invoice_date: e.target.value })}
                   className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-900 focus:outline-none focus:border-purple-600"
@@ -920,7 +966,7 @@ export default function CustomerDashboardPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={isUploadingInvoice}
+                  disabled={isUploadingInvoice || !uploadMonth}
                   className="px-5 py-2 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer disabled:opacity-60"
                 >
                   {isUploadingInvoice ? "Uploading..." : "Save Invoice"}

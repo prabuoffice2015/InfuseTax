@@ -56,7 +56,6 @@ test.describe('08 - Monthly GST Return Lock & Admin Service Approvals Flow', () 
     const gstFilingNav = page.locator('aside').getByText('GST Filing');
     await expect(gstFilingNav).toBeVisible({ timeout: 10000 });
     await gstFilingNav.click();
-    await page.waitForLoadState('networkidle');
 
     // Select the same customer who later verifies the month lock.
     const customerSelect = page.locator('select').filter({ hasText: /Choose Customer/i });
@@ -108,7 +107,6 @@ test.describe('08 - Monthly GST Return Lock & Admin Service Approvals Flow', () 
     // -------------------------------------------------------------------------
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
     await page.context().clearCookies();
-    await page.goto('/sign-in');
 
     await loginAs(page, 'sailesh');
     await expect(page).toHaveURL(/\/dashboard\/customer/);
@@ -138,6 +136,19 @@ test.describe('08 - Monthly GST Return Lock & Admin Service Approvals Flow', () 
 
     // Verify "+ Upload Daily Invoice" is NOT visible for customer
     await expect(page.getByRole('button', { name: '+ Upload Daily Invoice' })).not.toBeVisible();
+
+    await page.getByRole('button', { name: 'Upload for another month' }).click();
+    const uploadMonthPicker = page.getByRole('combobox', { name: 'Invoice month', exact: true });
+    const olderDate = new Date(filingDate.getFullYear(), filingDate.getMonth() - 1, 1);
+    const olderMonth = `${olderDate.getFullYear()}-${String(olderDate.getMonth() + 1).padStart(2, '0')}`;
+    await expect(uploadMonthPicker.locator(`option[value="${testMonth}"]`)).toBeDisabled();
+    await expect(uploadMonthPicker.locator(`option[value="${olderMonth}"]`)).toBeEnabled();
+    await expect(uploadMonthPicker.locator(`option[value="${openMonth}"]`)).toBeEnabled();
+    await uploadMonthPicker.selectOption(olderMonth);
+    await expect(invoiceDate).toHaveAttribute('min', `${olderMonth}-01`);
+    await uploadMonthPicker.selectOption(openMonth);
+    await expect(invoiceDate).toHaveAttribute('min', `${openMonth}-01`);
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
 
     // Verify direct upload API call is rejected with HTTP 422
     const sendInvoice = async (month: string) => page.evaluate(async ({ month, invoiceMonth }) => {
@@ -173,7 +184,6 @@ test.describe('08 - Monthly GST Return Lock & Admin Service Approvals Flow', () 
     // -------------------------------------------------------------------------
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
     await page.context().clearCookies();
-    await page.goto('/sign-in');
 
     await loginAs(page, 'distributor');
     await expect(page).toHaveURL(/\/dashboard\/(admin|distributor)/);
@@ -182,7 +192,6 @@ test.describe('08 - Monthly GST Return Lock & Admin Service Approvals Flow', () 
     const allApprovalsNav = page.locator('aside').getByText('All Service Approvals');
     await expect(allApprovalsNav).toBeVisible({ timeout: 10000 });
     await allApprovalsNav.click();
-    await page.waitForLoadState('networkidle');
 
     // Verify Header
     await expect(page.getByText('All Service Approvals (Network Submissions)')).toBeVisible({ timeout: 10000 });

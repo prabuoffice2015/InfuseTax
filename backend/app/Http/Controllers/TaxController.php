@@ -1158,6 +1158,48 @@ class TaxController {
     }
 
     /**
+     * Returns the months covered by active filings for the signed-in customer.
+     *
+     * @return void
+     */
+    public function getLockedInvoiceMonths(): void {
+        $actor = AuthMiddleware::authenticate();
+        if (!in_array($actor['role'] ?? '', ['customer', 'operator', 'employee'], true)) {
+            Response::error('Customer access required.', 403);
+        }
+        $pdo = Database::getConnection();
+        if (!$pdo) Response::error('Database connection unavailable.', 500);
+
+        try {
+            $stmt = $pdo->prepare("
+                SELECT DISTINCT periods.month
+                FROM (
+                    SELECT tax_period AS period, documents_payload->>'month' AS document_month
+                    FROM gst_filings
+                    WHERE status <> 'REJECTED' AND (operator_id = :id OR (
+                        operator_id IS NULL AND tenant_id = :tenant
+                        AND trade_name = (SELECT full_name FROM users WHERE id = :id)
+                    ))
+                    UNION ALL
+                    SELECT bank_period, documents_payload->>'month'
+                    FROM itr_filings
+                    WHERE status <> 'REJECTED' AND (operator_id = :id OR (
+                        operator_id IS NULL AND tenant_id = :tenant
+                        AND client_name = (SELECT full_name FROM users WHERE id = :id)
+                    ))
+                ) AS filings
+                CROSS JOIN LATERAL (VALUES (filings.period), (filings.document_month)) AS periods(month)
+                WHERE periods.month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'
+                ORDER BY periods.month
+            ");
+            $stmt->execute(['id' => $actor['sub'], 'tenant' => $actor['tenant_id'] ?? null]);
+            Response::json(['status' => 'success', 'locked_months' => $stmt->fetchAll(PDO::FETCH_COLUMN)]);
+        } catch (\Throwable $e) {
+            Response::error('Unable to load available invoice months.', 500);
+        }
+    }
+
+    /**
      * Get Customer Daily Invoices organized by Month.
      */
     public function getCustomerInvoices(): void {
@@ -1366,23 +1408,23 @@ class TaxController {
         // Validation: Verify if month is already submitted/filed for this customer
         $stmtCheck = $pdo->prepare("
             SELECT id, status, arn as ack_number, 'gst' as source FROM gst_filings 
-            WHERE (operator_id = :cid OR trade_name = (SELECT full_name FROM users WHERE id = :cid))
+            WHERE (operator_id = :cid OR (operator_id IS NULL AND tenant_id = :tenant AND trade_name = (SELECT full_name FROM users WHERE id = :cid)))
               AND (tax_period = :m OR documents_payload->>'month' = :m)
               AND status != 'REJECTED'
             ORDER BY created_at DESC LIMIT 1
         ");
-        $stmtCheck->execute(['cid' => $customerId, 'm' => $month]);
+        $stmtCheck->execute(['cid' => $customerId, 'm' => $month, 'tenant' => $tenantId]);
         $existingFiling = $stmtCheck->fetch(PDO::FETCH_ASSOC);
 
         if (!$existingFiling) {
             $stmtCheckItr = $pdo->prepare("
                 SELECT id, status, ack_number, 'itr' as source FROM itr_filings 
-                WHERE (operator_id = :cid OR client_name = (SELECT full_name FROM users WHERE id = :cid))
+                WHERE (operator_id = :cid OR (operator_id IS NULL AND tenant_id = :tenant AND client_name = (SELECT full_name FROM users WHERE id = :cid)))
                   AND (bank_period = :m OR documents_payload->>'month' = :m)
                   AND status != 'REJECTED'
                 ORDER BY created_at DESC LIMIT 1
             ");
-            $stmtCheckItr->execute(['cid' => $customerId, 'm' => $month]);
+            $stmtCheckItr->execute(['cid' => $customerId, 'm' => $month, 'tenant' => $tenantId]);
             $existingFiling = $stmtCheckItr->fetch(PDO::FETCH_ASSOC);
         }
 

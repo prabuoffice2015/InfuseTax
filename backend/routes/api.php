@@ -92,6 +92,7 @@ Router::get('/api/v1/services/esevai/list', 'TaxController@getEsevaiList');
 
 // Customer Daily Invoices & Monthly GST Return Filing
 Router::get('/api/v1/customer/invoices', 'TaxController@getCustomerInvoices');
+Router::get('/api/v1/customer/invoices/locked-months', 'TaxController@getLockedInvoiceMonths');
 Router::post('/api/v1/customer/invoices/upload', 'TaxController@uploadCustomerInvoice');
 Router::post('/api/v1/customer/invoices/delete', 'TaxController@deleteCustomerInvoice');
 Router::post('/api/v1/retailer/gstr/monthly-submit', 'TaxController@submitMonthlyGstFiling');
