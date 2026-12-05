@@ -531,11 +531,16 @@ export default function CustomerDashboardPage() {
                     <span className="font-extrabold block text-sm">
                       {monthlyFiling.status === "APPROVED" 
                         ? `✓ Monthly GST Return for ${selectedMonthLabel} Approved!` 
-                        : `⏳ Monthly GST Return for ${selectedMonthLabel} Submitted (Under Review)`}
+                        : monthlyFiling.status === "REJECTED"
+                          ? `Monthly return for ${selectedMonthLabel} Rejected`
+                          : `⏳ Monthly GST Return for ${selectedMonthLabel} Submitted (Under Review)`}
                     </span>
                     <span className="text-[11px] opacity-80">
                       Ack Ref: {monthlyFiling.ack_number} • Status: {monthlyFiling.status}
                     </span>
+                    {monthlyFiling.status === "REJECTED" && monthlyFiling.rejection_remarks && (
+                      <p className="mt-1">{monthlyFiling.rejection_remarks}</p>
+                    )}
                   </div>
                 </div>
 

@@ -881,6 +881,28 @@ export default function RetailerDashboardPage() {
     }
   };
 
+  const submitCounterApplication = async (
+    application: { service_type: string; applicant_name: string; mobile: string; documents: Record<string, string> },
+    setSubmitting: (value: boolean) => void,
+  ) => {
+    setSubmitting(true);
+    try {
+      const { ok, data } = await secureApiCall("/api/v1/services/esevai/apply", {
+        method: "POST",
+        body: { ...application, customer_id: selectedCustomerForFiling?.id || null },
+        encrypt: true,
+      });
+      if (!ok || data?.status !== "success") {
+        showToast(data?.message || "Unable to submit application.", "error");
+        return;
+      }
+      showToast(data.message);
+      window.dispatchEvent(new Event("infusetax_wallet_updated"));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleGstSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const valErr = validateGstForm();
@@ -2037,7 +2059,13 @@ export default function RetailerDashboardPage() {
             </button>
           </div>
 
-          <form onSubmit={(e) => { e.preventDefault(); showToast("PAN Application submitted for processing."); }} className="space-y-4">
+          <form onSubmit={(e) => { e.preventDefault();
+            void submitCounterApplication({
+              service_type: `pan_${panType}`,
+              applicant_name: panApplicantName,
+              mobile: panMobile,
+              documents: { aadhaar_no: panAadhaar, existing_pan: panExistingNo },
+            }, setIsPanSubmitting); }} className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Applicant Name (As on Aadhaar) *</label>
               <input
@@ -2092,9 +2120,10 @@ export default function RetailerDashboardPage() {
             <div className="pt-2">
               <button
                 type="submit"
+                disabled={isPanSubmitting}
                 className="px-6 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer"
               >
-                Submit PAN Application
+                {isPanSubmitting ? "Submitting…" : "Submit PAN Application"}
               </button>
             </div>
           </form>
@@ -2114,7 +2143,13 @@ export default function RetailerDashboardPage() {
             <p className="text-xs text-slate-500">Fresh passport application, reissue/renewal, and PSK appointment booking.</p>
           </div>
 
-          <form onSubmit={(e) => { e.preventDefault(); showToast("Passport application request booked."); }} className="space-y-4">
+          <form onSubmit={(e) => { e.preventDefault();
+            void submitCounterApplication({
+              service_type: `passport_${passportType}`,
+              applicant_name: passportApplicantName,
+              mobile: passportMobile,
+              documents: { urgency: passportUrgency, date_of_birth: passportDob },
+            }, setIsPassportSubmitting); }} className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">Application Type *</label>
@@ -2179,9 +2214,10 @@ export default function RetailerDashboardPage() {
             <div className="pt-2">
               <button
                 type="submit"
+                disabled={isPassportSubmitting}
                 className="px-6 py-2.5 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer"
               >
-                Submit Passport Application
+                {isPassportSubmitting ? "Submitting…" : "Submit Passport Application"}
               </button>
             </div>
           </form>
@@ -3061,7 +3097,13 @@ export default function RetailerDashboardPage() {
           </div>
 
           {/* Monthly Return Status Banner OR Form */}
-          {retMonthlyFiling ? (
+          {retMonthlyFiling?.status === "REJECTED" && (
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
+              <p className="font-bold">Monthly return rejected. Update the invoices and resubmit.</p>
+              {retMonthlyFiling.rejection_remarks && <p>{retMonthlyFiling.rejection_remarks}</p>}
+            </div>
+          )}
+          {retMonthlyFiling && retMonthlyFiling.status !== "REJECTED" ? (
             <div className={`p-5 rounded-2xl border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs ${
               retMonthlyFiling.status === "APPROVED"
                 ? "bg-emerald-50 border-emerald-200 text-emerald-900"

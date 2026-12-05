@@ -102,7 +102,7 @@ export default function ServiceApprovalModal({ item, onClose, onSuccess, readOnl
 
   const [zoomLevel, setZoomLevel] = useState(1);
 
-  const isPending = !isOperator && (item.status === "PENDING_APPROVAL" || item.status === "WAITING_VERIFICATION");
+  const isPending = !isOperator && (item.status === "PENDING_APPROVAL" || (item.status === "WAITING_VERIFICATION" || item.status === "SUBMITTED"));
 
   const handleApproveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -24,7 +24,7 @@ class TaxController {
             $stmt = $pdo->prepare("SELECT tier3_price, mrp_customer_fee FROM service_pricings WHERE tenant_id = :tid AND service_key = :sk LIMIT 1");
             $stmt->execute(['tid' => $tenantId, 'sk' => $serviceKey]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            if ($row && !empty($row['tier3_price'])) {
+            if ($row && isset($row['tier3_price'])) {
                 return floatval($row['tier3_price']);
             }
         } catch (\Throwable $e) {}
@@ -60,7 +60,7 @@ class TaxController {
         }
         $rawDocs = $body['documents'] ?? $body['documents_payload'] ?? [];
         if (is_string($rawDocs)) $rawDocs = json_decode($rawDocs, true) ?: [];
-        if (empty($rawDocs) || count($rawDocs) === 0) {
+        if (!is_array($rawDocs) || $rawDocs === []) {
             Response::error("Mandatory scanned color copy documents must be attached before submitting.", 422);
         }
 
@@ -453,7 +453,10 @@ class TaxController {
         if (!$pdo) Response::error('Database unavailable.', 500);
 
         $userId   = $actor['sub'] ?? $actor['id'] ?? '';
-        $role     = $actor['role'] ?? 'retailer';
+        $role     = $actor['role'] ?? '';
+        if (!in_array($role, ['super_admin', 'admin', 'distributor', 'retailer', 'operator', 'employee'], true)) {
+            Response::error('Service review is available to staff only.', 403);
+        }
         $tenantId = $actor['tenant_id'] ?? 'a0000000-0000-0000-0000-000000000001';
 
         $items = [];
@@ -463,8 +466,8 @@ class TaxController {
             if ($role === 'super_admin') {
                 $stmtGst = $pdo->prepare("
                     SELECT g.id, 
-                           CASE WHEN g.filing_type = 'MONTHLY_RETURN' THEN 'gstr_filing' ELSE 'gst_registration' END as service_category,
-                           CASE WHEN g.filing_type = 'MONTHLY_RETURN' THEN 'Monthly GST Return (' || COALESCE(g.tax_period, 'Active') || ')' ELSE 'GST Registration (' || COALESCE(g.entity_type, 'Proprietorship') || ')' END as service_name,
+                           CASE WHEN g.filing_type = 'MONTHLY_RETURN' OR g.entity_type IN ('GSTR-1', 'GSTR-3B') THEN 'gstr_filing' ELSE 'gst_registration' END as service_category,
+                           CASE WHEN g.filing_type = 'MONTHLY_RETURN' THEN 'Monthly GST Return (' || COALESCE(g.tax_period, 'Active') || ')' WHEN g.entity_type IN ('GSTR-1', 'GSTR-3B') THEN 'GST Return (' || g.entity_type || ')' ELSE 'GST Registration (' || COALESCE(g.entity_type, 'Proprietorship') || ')' END as service_name,
                            g.arn, g.trade_name as client_name, g.entity_type, g.pan, 
                            g.portal_fee as amount, g.status, g.documents_payload, g.verified_doc_url, g.rejection_remarks,
                            COALESCE(r.full_name, 'Retailer Counter') as retailer_name,
@@ -483,8 +486,8 @@ class TaxController {
             } else if ($role === 'distributor' || $role === 'admin') {
                 $stmtGst = $pdo->prepare("
                     SELECT g.id, 
-                           CASE WHEN g.filing_type = 'MONTHLY_RETURN' THEN 'gstr_filing' ELSE 'gst_registration' END as service_category,
-                           CASE WHEN g.filing_type = 'MONTHLY_RETURN' THEN 'Monthly GST Return (' || COALESCE(g.tax_period, 'Active') || ')' ELSE 'GST Registration (' || COALESCE(g.entity_type, 'Proprietorship') || ')' END as service_name,
+                           CASE WHEN g.filing_type = 'MONTHLY_RETURN' OR g.entity_type IN ('GSTR-1', 'GSTR-3B') THEN 'gstr_filing' ELSE 'gst_registration' END as service_category,
+                           CASE WHEN g.filing_type = 'MONTHLY_RETURN' THEN 'Monthly GST Return (' || COALESCE(g.tax_period, 'Active') || ')' WHEN g.entity_type IN ('GSTR-1', 'GSTR-3B') THEN 'GST Return (' || g.entity_type || ')' ELSE 'GST Registration (' || COALESCE(g.entity_type, 'Proprietorship') || ')' END as service_name,
                            g.arn, g.trade_name as client_name, g.entity_type, g.pan, 
                            g.portal_fee as amount, g.status, g.documents_payload, g.verified_doc_url, g.rejection_remarks,
                            COALESCE(r.full_name, 'Retailer Counter') as retailer_name,
@@ -497,7 +500,7 @@ class TaxController {
                     FROM gst_filings g
                     LEFT JOIN users u ON g.operator_id = u.id
                     LEFT JOIN users r ON g.retailer_id = r.id
-                    WHERE (g.tenant_id = :tid OR g.tenant_id IS NULL)
+                    WHERE g.tenant_id = :tid
                     ORDER BY g.created_at DESC
                 ");
                 $stmtGst->execute(['tid' => $tenantId]);
@@ -505,8 +508,8 @@ class TaxController {
                 // Retailer (Tier 3)
                 $stmtGst = $pdo->prepare("
                     SELECT g.id, 
-                           CASE WHEN g.filing_type = 'MONTHLY_RETURN' THEN 'gstr_filing' ELSE 'gst_registration' END as service_category,
-                           CASE WHEN g.filing_type = 'MONTHLY_RETURN' THEN 'Monthly GST Return (' || COALESCE(g.tax_period, 'Active') || ')' ELSE 'GST Registration (' || COALESCE(g.entity_type, 'Proprietorship') || ')' END as service_name,
+                           CASE WHEN g.filing_type = 'MONTHLY_RETURN' OR g.entity_type IN ('GSTR-1', 'GSTR-3B') THEN 'gstr_filing' ELSE 'gst_registration' END as service_category,
+                           CASE WHEN g.filing_type = 'MONTHLY_RETURN' THEN 'Monthly GST Return (' || COALESCE(g.tax_period, 'Active') || ')' WHEN g.entity_type IN ('GSTR-1', 'GSTR-3B') THEN 'GST Return (' || g.entity_type || ')' ELSE 'GST Registration (' || COALESCE(g.entity_type, 'Proprietorship') || ')' END as service_name,
                            g.arn, g.trade_name as client_name, g.entity_type, g.pan, 
                            g.portal_fee as amount, g.status, g.documents_payload, g.verified_doc_url, g.rejection_remarks,
                            COALESCE(r.full_name, 'Retailer Counter') as retailer_name,
@@ -519,7 +522,7 @@ class TaxController {
                     FROM gst_filings g
                     LEFT JOIN users u ON g.operator_id = u.id
                     LEFT JOIN users r ON g.retailer_id = r.id
-                    WHERE g.retailer_id = :uid OR g.operator_id = :uid OR g.tenant_id = :tid
+                    WHERE g.tenant_id = :tid AND (g.retailer_id = :uid OR g.operator_id = :uid)
                     ORDER BY g.created_at DESC
                 ");
                 $stmtGst->execute(['uid' => $userId, 'tid' => $tenantId]);
@@ -562,7 +565,7 @@ class TaxController {
                     FROM itr_filings i
                     LEFT JOIN users u ON i.operator_id = u.id
                     LEFT JOIN users r ON i.retailer_id = r.id
-                    WHERE (i.tenant_id = :tid OR i.tenant_id IS NULL)
+                    WHERE i.tenant_id = :tid
                     ORDER BY i.created_at DESC
                 ");
                 $stmtItr->execute(['tid' => $tenantId]);
@@ -583,7 +586,7 @@ class TaxController {
                     FROM itr_filings i
                     LEFT JOIN users u ON i.operator_id = u.id
                     LEFT JOIN users r ON i.retailer_id = r.id
-                    WHERE i.retailer_id = :uid OR i.tenant_id = :tid
+                    WHERE i.tenant_id = :tid AND (i.retailer_id = :uid OR i.operator_id = :uid)
                     ORDER BY i.created_at DESC
                 ");
                 $stmtItr->execute(['uid' => $userId, 'tid' => $tenantId]);
@@ -599,7 +602,7 @@ class TaxController {
                                 ELSE 'E-Sevai Certificate (' || e.service_type || ')'
                            END as service_name,
                            e.id::text as arn, e.applicant_name as client_name, e.service_type as entity_type, '' as pan,
-                           60.00 as amount, e.status, e.documents_payload, e.verified_doc_url, e.rejection_remarks,
+                           e.portal_fee as amount, e.status, e.documents_payload, e.verified_doc_url, e.rejection_remarks,
                            COALESCE(r.full_name, 'Retailer Counter') as retailer_name,
                            r.email as retailer_email, r.mobile as retailer_mobile,
                            COALESCE(u.full_name, e.applicant_name) as customer_name,
@@ -622,7 +625,7 @@ class TaxController {
                                 ELSE 'E-Sevai Certificate (' || e.service_type || ')'
                            END as service_name,
                            e.id::text as arn, e.applicant_name as client_name, e.service_type as entity_type, '' as pan,
-                           60.00 as amount, e.status, e.documents_payload, e.verified_doc_url, e.rejection_remarks,
+                           e.portal_fee as amount, e.status, e.documents_payload, e.verified_doc_url, e.rejection_remarks,
                            COALESCE(r.full_name, 'Retailer Counter') as retailer_name,
                            r.email as retailer_email, r.mobile as retailer_mobile,
                            COALESCE(u.full_name, e.applicant_name) as customer_name,
@@ -634,7 +637,7 @@ class TaxController {
                     FROM esevai_applications e
                     LEFT JOIN users u ON e.customer_id = u.id
                     LEFT JOIN users r ON e.retailer_id = r.id
-                    WHERE (e.tenant_id = :tid OR e.tenant_id IS NULL)
+                    WHERE e.tenant_id = :tid
                     ORDER BY e.created_at DESC
                 ");
                 $stmtEsevai->execute(['tid' => $tenantId]);
@@ -646,7 +649,7 @@ class TaxController {
                                 ELSE 'E-Sevai Certificate (' || e.service_type || ')'
                            END as service_name,
                            e.id::text as arn, e.applicant_name as client_name, e.service_type as entity_type, '' as pan,
-                           60.00 as amount, e.status, e.documents_payload, e.verified_doc_url, e.rejection_remarks,
+                           e.portal_fee as amount, e.status, e.documents_payload, e.verified_doc_url, e.rejection_remarks,
                            COALESCE(r.full_name, 'Retailer Counter') as retailer_name,
                            r.email as retailer_email, r.mobile as retailer_mobile,
                            COALESCE(u.full_name, e.applicant_name) as customer_name,
@@ -658,7 +661,7 @@ class TaxController {
                     FROM esevai_applications e
                     LEFT JOIN users u ON e.customer_id = u.id
                     LEFT JOIN users r ON e.retailer_id = r.id
-                    WHERE e.retailer_id = :uid OR e.tenant_id = :tid
+                    WHERE e.tenant_id = :tid AND e.retailer_id = :uid
                     ORDER BY e.created_at DESC
                 ");
                 $stmtEsevai->execute(['uid' => $userId, 'tid' => $tenantId]);
@@ -686,10 +689,48 @@ class TaxController {
     }
 
     /**
+     * Locks a pending application for review within the administrator's scope.
+     *
+     * @param array<string, mixed> $actor Authenticated reviewer claims.
+     * @return array<string, mixed> Locked application and its canonical reference.
+     */
+    private function lockReviewApplication(PDO $pdo, array $actor, string $category, string $id): array {
+        [$table, $reference] = match ($category) {
+            'gst', 'gst_registration', 'gstr_filing' => ['gst_filings', 'arn'],
+            'itr', 'itr_filing' => ['itr_filings', 'ack_number'],
+            'esevai', 'pan', 'passport' => ['esevai_applications', 'id::text'],
+            default => [null, null],
+        };
+        if (!$table) {
+            $pdo->rollBack();
+            Response::error('Invalid service category.', 422);
+        }
+
+        $scope = $actor['role'] === 'super_admin' ? '' : ' AND tenant_id = :tenant';
+        $params = ['id' => $id];
+        if ($scope !== '') {
+            $params['tenant'] = $actor['tenant_id'] ?? null;
+        }
+        $stmt = $pdo->prepare("SELECT *, {$reference} AS service_reference
+            FROM {$table} WHERE (id::text = :id OR {$reference} = :id){$scope} FOR UPDATE");
+        $stmt->execute($params);
+        $application = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$application || !in_array(strtoupper($application['status']), ['PENDING_APPROVAL', 'WAITING_VERIFICATION', 'PENDING', 'SUBMITTED'], true)) {
+            $pdo->rollBack();
+            Response::error('No pending application found for review.', 409);
+        }
+
+        return [$table, $application];
+    }
+
+    /**
      * 5. Approve Service Application with Verified Document Upload
      */
     public function approveServiceApplication(array $body): void {
         $actor = AuthMiddleware::authenticate();
+        if (!in_array($actor['role'] ?? '', ['super_admin', 'admin', 'distributor'], true)) {
+            Response::error('Only administrators can review service applications.', 403);
+        }
         $pdo = Database::getConnection();
         if (!$pdo) Response::error('Database unavailable.', 500);
 
@@ -701,7 +742,6 @@ class TaxController {
         if (empty($verifiedUrl)) {
             $verifiedUrl = 'https://vault.infusetax.com/proofs/' . $appId . '_verified.pdf';
         }
-        $remarks    = Security::sanitizeString($body['remarks'] ?? 'Documents verified and approved.');
 
         if (empty($appId)) {
             Response::error('Application ID is required.', 422);
@@ -710,61 +750,40 @@ class TaxController {
         try {
             $pdo->beginTransaction();
 
-            $normCat = 'gst';
-            if (in_array($serviceCat, ['itr', 'itr_filing'])) {
-                $normCat = 'itr';
-            } else if (in_array($serviceCat, ['esevai', 'pan', 'passport'])) {
-                $normCat = 'esevai';
-            }
-
-            if ($normCat === 'itr') {
-                $stmt = $pdo->prepare("
-                    UPDATE itr_filings 
-                    SET status = 'APPROVED', approver_id = :aid, verified_doc_url = :vurl, approved_at = NOW()
-                    WHERE ack_number = :id OR id::text = :id
-                ");
-                $stmt->execute(['aid' => $approverId, 'vurl' => $verifiedUrl, 'id' => $appId]);
-            } else if ($normCat === 'esevai') {
-                $stmt = $pdo->prepare("
-                    UPDATE esevai_applications 
-                    SET status = 'APPROVED', approver_id = :aid, verified_doc_url = :vurl, approved_at = NOW()
-                    WHERE id::text = :id
-                ");
-                $stmt->execute(['aid' => $approverId, 'vurl' => $verifiedUrl, 'id' => $appId]);
-            } else {
-                $stmt = $pdo->prepare("
-                    UPDATE gst_filings 
-                    SET status = 'APPROVED', approver_id = :aid, verified_doc_url = :vurl, approved_at = NOW()
-                    WHERE arn = :id OR id::text = :id
-                ");
-                $stmt->execute(['aid' => $approverId, 'vurl' => $verifiedUrl, 'id' => $appId]);
-            }
+            [$table, $application] = $this->lockReviewApplication($pdo, $actor, $serviceCat, $appId);
+            $stmt = $pdo->prepare("UPDATE {$table}
+                SET status = 'APPROVED', approver_id = :aid, verified_doc_url = :url, approved_at = NOW()
+                WHERE id = :id");
+            $stmt->execute(['aid' => $approverId, 'url' => $verifiedUrl, 'id' => $application['id']]);
 
             \App\Models\Notification::create([
-                'tenant_id' => 'a0000000-0000-0000-0000-000000000001',
+                'tenant_id' => $application['tenant_id'],
+                'user_id'   => $application['operator_id'] ?? $application['customer_id'] ?? $application['retailer_id'],
                 'title'     => "Application Approved (" . $appId . ")",
                 'message'   => "Application (" . $appId . ") verified and certificate attached.",
                 'type'      => "approval",
                 'is_read'   => false,
             ]);
 
-            // Trigger WhatsApp Communication
+            $pdo->commit();
+
+            // Delivery failures must not roll back an approved application.
             try {
-                $filing = ($serviceCat === 'itr') 
-                    ? \App\Models\ItrFiling::where('ack_number', $appId)->orWhere('id', $appId)->first()
-                    : \App\Models\GstFiling::where('arn', $appId)->orWhere('id', $appId)->first();
+                $filing = match ($table) {
+                    'itr_filings' => ItrFiling::find($application['id']),
+                    'gst_filings' => GstFiling::find($application['id']),
+                    default => null,
+                };
                 if ($filing) {
                     $recipient = \App\Models\User::find($filing->retailer_id ?? $filing->operator_id);
                     \App\Services\WhatsAppService::sendServiceApprovedNotification(
                         filing: $filing,
                         recipient: $recipient,
-                        serviceName: ($serviceCat === 'itr' ? 'Income Tax Return' : 'GST Registration / Filing'),
+                        serviceName: ($table === 'itr_filings' ? 'Income Tax Return' : 'GST Registration / Filing'),
                         verifiedDocUrl: $verifiedUrl
                     );
                 }
             } catch (\Throwable $e) {}
-
-            $pdo->commit();
 
             Response::json([
                 'status'           => 'success',
@@ -785,6 +804,9 @@ class TaxController {
      */
     public function rejectServiceApplication(array $body): void {
         $actor = AuthMiddleware::authenticate();
+        if (!in_array($actor['role'] ?? '', ['super_admin', 'admin', 'distributor'], true)) {
+            Response::error('Only administrators can review service applications.', 403);
+        }
         $pdo = Database::getConnection();
         if (!$pdo) Response::error('Database unavailable.', 500);
 
@@ -804,82 +826,53 @@ class TaxController {
         try {
             $pdo->beginTransaction();
 
-            $feeToRefund     = 0.00;
-            $userIdToRefund  = null;
-            $refNumber       = $appId;
-            $tenantId        = 'a0000000-0000-0000-0000-000000000001';
+            [$table, $application] = $this->lockReviewApplication($pdo, $actor, $serviceCat, $appId);
+            $refNumber = $application['service_reference'];
+            $tenantId = $application['tenant_id'];
+            $stmt = $pdo->prepare("UPDATE {$table}
+                SET status = 'REJECTED', approver_id = :aid, rejection_remarks = :remarks, rejected_at = NOW()
+                WHERE id = :id");
+            $stmt->execute(['aid' => $approverId, 'remarks' => $rejectionRemarks, 'id' => $application['id']]);
 
-            $normCat = 'gst';
-            if (in_array($serviceCat, ['itr', 'itr_filing'])) {
-                $normCat = 'itr';
-            } else if (in_array($serviceCat, ['esevai', 'pan', 'passport'])) {
-                $normCat = 'esevai';
+            if (($application['filing_type'] ?? $application['optimal_regime'] ?? null) === 'MONTHLY_RETURN') {
+                $documents = json_decode($application['documents_payload'] ?? '{}', true);
+                $month = $documents['month'] ?? $application['tax_period'] ?? $application['bank_period'] ?? null;
+                // Reopen the period only if no other return still covers these invoices.
+                $reopen = $pdo->prepare("UPDATE customer_invoices SET status = 'UPLOADED', updated_at = NOW()
+                    WHERE customer_id = :customer AND month = :month AND status = 'FILED'
+                      AND NOT EXISTS (SELECT 1 FROM gst_filings WHERE operator_id = :customer
+                          AND status <> 'REJECTED' AND (tax_period = :month OR documents_payload->>'month' = :month))
+                      AND NOT EXISTS (SELECT 1 FROM itr_filings WHERE operator_id = :customer
+                          AND status <> 'REJECTED' AND (bank_period = :month OR documents_payload->>'month' = :month))");
+                $reopen->execute(['customer' => $application['operator_id'], 'month' => $month]);
             }
 
-            if ($normCat === 'itr') {
-                $stmtGet = $pdo->prepare("SELECT operator_id, retailer_id, portal_fee, ack_number, tenant_id FROM itr_filings WHERE ack_number = :id OR id::text = :id");
-                $stmtGet->execute(['id' => $appId]);
-                $row = $stmtGet->fetch(PDO::FETCH_ASSOC);
-                if ($row) {
-                    $feeToRefund    = floatval($row['portal_fee'] ?: 550.00);
-                    $userIdToRefund = !empty($row['operator_id']) ? $row['operator_id'] : $row['retailer_id'];
-                    $refNumber      = $row['ack_number'];
-                    $tenantId       = $row['tenant_id'];
-                }
-
-                $stmt = $pdo->prepare("
-                    UPDATE itr_filings 
-                    SET status = 'REJECTED', approver_id = :aid, rejection_remarks = :rem, rejected_at = NOW()
-                    WHERE ack_number = :id OR id::text = :id
-                ");
-                $stmt->execute(['aid' => $approverId, 'rem' => $rejectionRemarks, 'id' => $appId]);
-            } else if ($normCat === 'esevai') {
-                $stmtGet = $pdo->prepare("SELECT customer_id, retailer_id, tenant_id FROM esevai_applications WHERE id::text = :id");
-                $stmtGet->execute(['id' => $appId]);
-                $row = $stmtGet->fetch(PDO::FETCH_ASSOC);
-                if ($row) {
-                    $feeToRefund    = 60.00;
-                    $userIdToRefund = !empty($row['retailer_id']) ? $row['retailer_id'] : $row['customer_id'];
-                    $refNumber      = $appId;
-                    $tenantId       = $row['tenant_id'] ?? 'a0000000-0000-0000-0000-000000000001';
-                }
-
-                $stmt = $pdo->prepare("
-                    UPDATE esevai_applications 
-                    SET status = 'REJECTED', approver_id = :aid, rejection_remarks = :rem, rejected_at = NOW()
-                    WHERE id::text = :id
-                ");
-                $stmt->execute(['aid' => $approverId, 'rem' => $rejectionRemarks, 'id' => $appId]);
-            } else {
-                $stmtGet = $pdo->prepare("SELECT operator_id, retailer_id, portal_fee, arn, tenant_id FROM gst_filings WHERE arn = :id OR id::text = :id");
-                $stmtGet->execute(['id' => $appId]);
-                $row = $stmtGet->fetch(PDO::FETCH_ASSOC);
-                if ($row) {
-                    $feeToRefund    = floatval($row['portal_fee'] ?: 1150.00);
-                    $userIdToRefund = !empty($row['operator_id']) ? $row['operator_id'] : $row['retailer_id'];
-                    $refNumber      = $row['arn'];
-                    $tenantId       = $row['tenant_id'];
-                }
-
-                $stmt = $pdo->prepare("
-                    UPDATE gst_filings 
-                    SET status = 'REJECTED', approver_id = :aid, rejection_remarks = :rem, rejected_at = NOW()
-                    WHERE arn = :id OR id::text = :id
-                ");
-                $stmt->execute(['aid' => $approverId, 'rem' => $rejectionRemarks, 'id' => $appId]);
-            }
+            // Monthly filings store the customer as an operator, but the ledger names the actual payer.
+            $stmtDebit = $pdo->prepare("SELECT debit_user_id, amount FROM audit_ledger
+                WHERE tenant_id = :tenant AND reference_id = :reference AND debit_user_id IS NOT NULL
+                  AND action_type IN ('GST_REGISTRATION_DEBIT', 'IT_FILING_DEBIT', 'GSTR_FILING_DEBIT',
+                      'MONTHLY_GST_RETURN', 'MONTHLY_IT_FILING', 'ESEVAI_APPLICATION_DEBIT')
+                ORDER BY created_at LIMIT 1");
+            $stmtDebit->execute(['tenant' => $tenantId, 'reference' => $refNumber]);
+            $debit = $stmtDebit->fetch(PDO::FETCH_ASSOC);
+            $feeToRefund = (float) ($debit['amount'] ?? 0);
+            $userIdToRefund = $debit['debit_user_id'] ?? null;
 
             // Refund deducted fee back to submitter (Operator or Retailer)
             if ($userIdToRefund && $feeToRefund > 0) {
                 $stmtW = $pdo->prepare("SELECT balance FROM wallets WHERE user_id = :uid FOR UPDATE");
                 $stmtW->execute(['uid' => $userIdToRefund]);
-                $currBal = floatval($stmtW->fetchColumn() ?: 0.00);
+                $balance = $stmtW->fetchColumn();
+                if ($balance === false) {
+                    throw new \RuntimeException('Wallet unavailable for the refund.');
+                }
+                $currBal = (float) $balance;
                 $newBal  = $currBal + $feeToRefund;
 
                 $stmtUp = $pdo->prepare("UPDATE wallets SET balance = :bal, updated_at = NOW() WHERE user_id = :uid");
                 $stmtUp->execute(['bal' => $newBal, 'uid' => $userIdToRefund]);
 
-                AuditLedger::log(
+                if (!AuditLedger::log(
                     tenantId: $tenantId ?? 'a0000000-0000-0000-0000-000000000001',
                     referenceId: "REFUND-{$refNumber}",
                     actorId: $approverId,
@@ -889,7 +882,9 @@ class TaxController {
                     amount: $feeToRefund,
                     balanceAfter: $newBal,
                     narration: "Rejection Refund for {$refNumber} - Reason: {$rejectionRemarks}"
-                );
+                )) {
+                    throw new \RuntimeException('Unable to record the wallet refund.');
+                }
             }
 
             Notification::create([
@@ -1048,6 +1043,9 @@ class TaxController {
      */
     public function submitEsevaiApplication(array $body): void {
         $actor = AuthMiddleware::authenticate();
+        if (!in_array($actor['role'] ?? '', ['retailer', 'operator', 'employee'], true)) {
+            Response::error('Only counter staff can submit this service.', 403);
+        }
         $pdo = Database::getConnection();
         if (!$pdo) Response::error('Database connection unavailable.', 500);
 
@@ -1064,30 +1062,53 @@ class TaxController {
             Response::error('Applicant name and mobile number are required.', 422);
         }
 
+        [$serviceKey, $defaultFee] = match (true) {
+            str_starts_with($serviceType, 'pan_') => ['pan_card', 85.00],
+            str_starts_with($serviceType, 'passport_') => ['passport_seva', 220.00],
+            default => ['esevai', 60.00],
+        };
+        $fee = self::getServiceRate($pdo, $tenantId, $serviceKey, $defaultFee);
+
         try {
+            $pdo->beginTransaction();
+            $wallet = $pdo->prepare("SELECT balance FROM wallets WHERE user_id = :id FOR UPDATE");
+            $wallet->execute(['id' => $retailerId]);
+            $balance = $wallet->fetchColumn();
+            if ($balance === false || (float) $balance < $fee) {
+                $pdo->rollBack();
+                Response::error('Insufficient wallet balance. Please top up before applying.', 422);
+            }
+
             $stmt = $pdo->prepare("
-                INSERT INTO esevai_applications (tenant_id, retailer_id, customer_id, service_type, applicant_name, mobile, status, documents_payload, created_at)
-                VALUES (:tid, :rid, :cid, :stype, :name, :mob, 'SUBMITTED', :docs, NOW())
-                RETURNING id, service_type, applicant_name, mobile, status, created_at
-            ");
+                INSERT INTO esevai_applications
+                    (tenant_id, retailer_id, customer_id, service_type, applicant_name, mobile, status, documents_payload, portal_fee)
+                VALUES (:tid, :rid, :cid, :stype, :name, :mob, 'PENDING_APPROVAL', :docs, :fee)
+                RETURNING id, service_type, applicant_name, mobile, status, created_at");
             $stmt->execute([
-                'tid'   => $tenantId,
-                'rid'   => $retailerId,
-                'cid'   => $customerId,
-                'stype' => $serviceType,
-                'name'  => $applicantName,
-                'mob'   => $mobile,
-                'docs'  => $documents
+                'tid' => $tenantId, 'rid' => $retailerId, 'cid' => $customerId,
+                'stype' => $serviceType, 'name' => $applicantName, 'mob' => $mobile,
+                'docs' => $documents, 'fee' => $fee,
             ]);
             $application = $stmt->fetch(PDO::FETCH_ASSOC);
+            $newBalance = (float) $balance - $fee;
+            $update = $pdo->prepare("UPDATE wallets SET balance = :balance, updated_at = NOW() WHERE user_id = :id");
+            $update->execute(['balance' => $newBalance, 'id' => $retailerId]);
+            if (!AuditLedger::log($tenantId, $application['id'], $retailerId, 'ESEVAI_APPLICATION_DEBIT',
+                    debitUserId: $retailerId, amount: $fee, balanceAfter: $newBalance)) {
+                throw new \RuntimeException('Unable to record wallet debit.');
+            }
+            $pdo->commit();
 
             Response::json([
-                'status'      => 'success',
-                'message'     => 'E-Sevai application submitted successfully.',
-                'application' => $application
+                'status' => 'success',
+                'message' => 'Application submitted for administrative review.',
+                'application' => $application,
+                'debit_amount' => $fee,
+                'new_wallet_bal' => $newBalance,
             ], 201);
         } catch (\Throwable $e) {
-            Response::error('Failed to submit E-Sevai application: ' . $e->getMessage(), 500);
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            Response::error('Failed to submit E-Sevai application.', 500);
         }
     }
 
@@ -1468,6 +1489,9 @@ class TaxController {
      */
     public function submitMonthlyGstFiling(array $body): void {
         $actor = AuthMiddleware::authenticate();
+        if (!in_array($actor['role'] ?? '', ['retailer', 'operator', 'employee'], true)) {
+            Response::error('Only counter staff can submit this service.', 403);
+        }
         $pdo = Database::getConnection();
         if (!$pdo) Response::error('Database connection unavailable.', 500);
 
@@ -1486,12 +1510,16 @@ class TaxController {
             Response::error('Target customer is required for monthly GST return filing.', 422);
         }
 
+        if (!preg_match('/^[0-9]{4}-(0[1-9]|1[0-2])$/D', $month)) {
+            Response::error('Enter a valid filing month.', 422);
+        }
+
         try {
             $pdo->beginTransaction();
 
             // 1. Fetch customer details
-            $stmtC = $pdo->prepare("SELECT id, full_name, email, mobile, income_tax_login_id, user_code, tenant_id FROM users WHERE id = :cid");
-            $stmtC->execute(['cid' => $customerId]);
+            $stmtC = $pdo->prepare("SELECT id, full_name, email, mobile, income_tax_login_id, user_code, tenant_id FROM users WHERE id = :cid AND tenant_id = :tenant AND role = 'customer' FOR UPDATE");
+            $stmtC->execute(['cid' => $customerId, 'tenant' => $tenantId]);
             $customer = $stmtC->fetch(PDO::FETCH_ASSOC);
 
             if (!$customer) {
@@ -1499,8 +1527,14 @@ class TaxController {
                 Response::error('Customer not found.', 404);
             }
 
-            if (!empty($customer['tenant_id'])) {
-                $tenantId = $customer['tenant_id'];
+            $existing = $pdo->prepare("SELECT 1 FROM gst_filings
+                WHERE operator_id = :customer AND status <> 'REJECTED'
+                  AND (tax_period = :month OR documents_payload->>'month' = :month)
+                LIMIT 1");
+            $existing->execute(['customer' => $customerId, 'month' => $month]);
+            if ($existing->fetchColumn()) {
+                $pdo->rollBack();
+                Response::error('This customer already has a return for the selected month.', 409);
             }
 
             // 2. Fetch invoices for this customer & month
@@ -1617,6 +1651,9 @@ class TaxController {
      */
     public function submitMonthlyItFiling(array $body): void {
         $actor = AuthMiddleware::authenticate();
+        if (!in_array($actor['role'] ?? '', ['retailer', 'operator', 'employee'], true)) {
+            Response::error('Only counter staff can submit this service.', 403);
+        }
         $pdo = Database::getConnection();
         if (!$pdo) Response::error('Database connection unavailable.', 500);
 
@@ -1630,12 +1667,16 @@ class TaxController {
             Response::error('Target customer is required for monthly IT filing.', 422);
         }
 
+        if (!preg_match('/^[0-9]{4}-(0[1-9]|1[0-2])$/D', $month)) {
+            Response::error('Enter a valid filing month.', 422);
+        }
+
         try {
             $pdo->beginTransaction();
 
             // 1. Fetch customer details
-            $stmtC = $pdo->prepare("SELECT id, full_name, email, mobile, income_tax_login_id, user_code, tenant_id FROM users WHERE id = :cid");
-            $stmtC->execute(['cid' => $customerId]);
+            $stmtC = $pdo->prepare("SELECT id, full_name, email, mobile, income_tax_login_id, user_code, tenant_id FROM users WHERE id = :cid AND tenant_id = :tenant AND role = 'customer' FOR UPDATE");
+            $stmtC->execute(['cid' => $customerId, 'tenant' => $tenantId]);
             $customer = $stmtC->fetch(PDO::FETCH_ASSOC);
 
             if (!$customer) {
@@ -1643,8 +1684,14 @@ class TaxController {
                 Response::error('Customer not found.', 404);
             }
 
-            if (!empty($customer['tenant_id'])) {
-                $tenantId = $customer['tenant_id'];
+            $existing = $pdo->prepare("SELECT 1 FROM itr_filings
+                WHERE operator_id = :customer AND status <> 'REJECTED'
+                  AND (bank_period = :month OR documents_payload->>'month' = :month)
+                LIMIT 1");
+            $existing->execute(['customer' => $customerId, 'month' => $month]);
+            if ($existing->fetchColumn()) {
+                $pdo->rollBack();
+                Response::error('This customer already has a return for the selected month.', 409);
             }
 
             // 2. Fetch invoices for this customer & month

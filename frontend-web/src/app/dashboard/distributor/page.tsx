@@ -1838,7 +1838,7 @@ export default function DistributorDashboardPage() {
 
         const filteredApps = serviceApplications.filter(a => {
           if (!matchesCategory(a)) return false;
-          if (serviceApprovalSubTab === "pending") return a.status === "PENDING_APPROVAL" || a.status === "WAITING_VERIFICATION";
+          if (serviceApprovalSubTab === "pending") return a.status === "PENDING_APPROVAL" || (a.status === "WAITING_VERIFICATION" || a.status === "SUBMITTED");
           return a.status?.toLowerCase() === serviceApprovalSubTab.toLowerCase();
         });
 
@@ -1863,7 +1863,7 @@ export default function DistributorDashboardPage() {
                   >
                     {tab} ({serviceApplications.filter(a => {
                       if (!matchesCategory(a)) return false;
-                      if (tab === "pending") return a.status === "PENDING_APPROVAL" || a.status === "WAITING_VERIFICATION";
+                      if (tab === "pending") return a.status === "PENDING_APPROVAL" || (a.status === "WAITING_VERIFICATION" || a.status === "SUBMITTED");
                       return a.status?.toLowerCase() === tab;
                     }).length})
                   </button>
