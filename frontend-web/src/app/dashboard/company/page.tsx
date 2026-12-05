@@ -1,5 +1,8 @@
 "use client";
 
+import { QRCodeSVG } from "qrcode.react";
+import { buildUpiPaymentUri } from "@/lib/upi-payment";
+
 import { formatWalletBalance } from "@/lib/wallet-balance";
 
 import React, { useState, useEffect, useMemo } from "react";
@@ -403,8 +406,8 @@ export default function CompanySuperAdminPage() {
   // ==========================================
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
   const [primaryUpi, setPrimaryUpi] = useState<any>({
-    vpa: "taxpartner.retail@icici",
-    payee_name: "TaxPartner Technologies Pvt Ltd",
+    vpa: "",
+    payee_name: "",
     qr_code_url: null,
     bank_name: "HDFC Bank",
     account_number: "50200012345678",
@@ -430,6 +433,7 @@ export default function CompanySuperAdminPage() {
     qr_code_url: "",
     bank_account_id: ""
   });
+  const previewUpiUri = buildUpiPaymentUri(upiFormData.vpa, upiFormData.payee_name);
   const [isSavingBank, setIsSavingBank] = useState(false);
   const [isSavingUpi, setIsSavingUpi] = useState(false);
   const [copiedBankId, setCopiedBankId] = useState<string | null>(null);
@@ -529,8 +533,8 @@ export default function CompanySuperAdminPage() {
         if (bankRes.value.data.primary_upi) {
           setPrimaryUpi(bankRes.value.data.primary_upi);
           setUpiFormData({
-            vpa: bankRes.value.data.primary_upi.vpa || "taxpartner.retail@icici",
-            payee_name: bankRes.value.data.primary_upi.payee_name || "TaxPartner Technologies Pvt Ltd",
+            vpa: bankRes.value.data.primary_account?.upi_id || "",
+            payee_name: bankRes.value.data.primary_account?.account_holder || "",
             qr_code_url: bankRes.value.data.primary_upi.qr_code_url || "",
             bank_account_id: bankRes.value.data.primary_account?.id || ""
           });
@@ -2953,62 +2957,16 @@ export default function CompanySuperAdminPage() {
                   <span className="text-xs font-bold text-slate-900">Retailer QR Top-Up Preview</span>
                 </div>
                 <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-[10px] font-bold">
-                  Live Active
+                  Preview
                 </span>
               </div>
 
               <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 w-full max-w-xs space-y-3">
                 <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm inline-block">
-                  {upiFormData.qr_code_url && (upiFormData.qr_code_url.startsWith("data:") || upiFormData.qr_code_url.startsWith("http")) ? (
-                    <img
-                      src={upiFormData.qr_code_url}
-                      alt="Company UPI QR"
-                      className="w-40 h-40 mx-auto object-contain rounded-xl"
-                    />
+                  {previewUpiUri ? (
+                    <QRCodeSVG title="Super Admin UPI preview QR" role="img" value={previewUpiUri} size={192} level="M" marginSize={4} />
                   ) : (
-                    <svg
-                      className="w-40 h-40 mx-auto"
-                      viewBox="0 0 200 200"
-                      fill="none"
-                      xmlns="http://www.w3.org/2000/svg"
-                    >
-                      <rect x="10" y="10" width="50" height="50" rx="6" fill="#1E293B" />
-                      <rect x="20" y="20" width="30" height="30" rx="3" fill="white" />
-                      <rect x="27" y="27" width="16" height="16" rx="2" fill="#1E40AF" />
-
-                      <rect x="140" y="10" width="50" height="50" rx="6" fill="#1E293B" />
-                      <rect x="150" y="20" width="30" height="30" rx="3" fill="white" />
-                      <rect x="157" y="27" width="16" height="16" rx="2" fill="#1E40AF" />
-
-                      <rect x="10" y="140" width="50" height="50" rx="6" fill="#1E293B" />
-                      <rect x="20" y="150" width="30" height="30" rx="3" fill="white" />
-                      <rect x="27" y="157" width="16" height="16" rx="2" fill="#1E40AF" />
-
-                      <rect x="70" y="15" width="12" height="12" fill="#334155" />
-                      <rect x="90" y="15" width="12" height="12" fill="#334155" />
-                      <rect x="115" y="15" width="12" height="12" fill="#334155" />
-                      <rect x="70" y="35" width="12" height="12" fill="#334155" />
-                      <rect x="100" y="35" width="20" height="12" fill="#334155" />
-                      <rect x="70" y="55" width="55" height="12" fill="#334155" />
-
-                      <rect x="15" y="70" width="45" height="12" fill="#334155" />
-                      <rect x="70" y="75" width="15" height="15" fill="#334155" />
-                      <rect x="95" y="75" width="35" height="15" fill="#334155" />
-                      <rect x="140" y="70" width="45" height="12" fill="#334155" />
-
-                      <rect x="75" y="75" width="50" height="50" rx="10" fill="#1E40AF" />
-                      <text x="100" y="105" fill="white" fontSize="16" fontWeight="bold" textAnchor="middle" fontFamily="sans-serif">₹</text>
-
-                      <rect x="15" y="115" width="45" height="12" fill="#334155" />
-                      <rect x="70" y="135" width="18" height="18" fill="#334155" />
-                      <rect x="95" y="135" width="35" height="18" fill="#334155" />
-                      <rect x="140" y="90" width="18" height="35" fill="#334155" />
-                      <rect x="165" y="90" width="20" height="15" fill="#334155" />
-
-                      <rect x="70" y="165" width="55" height="15" fill="#334155" />
-                      <rect x="135" y="140" width="20" height="40" fill="#334155" />
-                      <rect x="160" y="140" width="25" height="40" fill="#334155" />
-                    </svg>
+                    <p className="text-xs text-slate-600">Enter the UPI ID and payee name to preview the QR.</p>
                   )}
                 </div>
 
@@ -3085,8 +3043,8 @@ export default function CompanySuperAdminPage() {
                     onChange={(e) => setUpiFormData({ ...upiFormData, bank_account_id: e.target.value })}
                     className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:border-blue-600 font-medium text-slate-800"
                   >
-                    <option value="">-- Auto-use Primary Settlement Account --</option>
-                    {bankAccounts.map((b: any) => (
+                    <option value="">Select an active settlement account</option>
+                    {bankAccounts.filter(account => account.is_active).map((b: any) => (
                       <option key={b.id} value={b.id}>
                         {b.bank_name} - {b.account_number} ({b.ifsc_code}) {b.is_primary ? "★ Primary" : ""}
                       </option>
@@ -3096,7 +3054,7 @@ export default function CompanySuperAdminPage() {
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Custom Merchant QR Code Image (Optional Upload)
+                    Static Merchant QR Image (Optional)
                   </label>
                   <div className="flex items-center space-x-3">
                     <input
@@ -3124,13 +3082,13 @@ export default function CompanySuperAdminPage() {
                       </button>
                     )}
                   </div>
-                  <p className="text-[10px] text-slate-400 mt-1">If omitted, an ultra-crisp dynamic vector QR will be generated automatically for the VPA.</p>
+                  <p className="text-[10px] text-slate-400 mt-1">Retailer top-up codes are generated from the UPI ID and selected amount.</p>
                 </div>
 
                 <div className="pt-2 flex justify-end">
                   <button
                     type="submit"
-                    disabled={isSavingUpi}
+                    disabled={isSavingUpi || !previewUpiUri || !upiFormData.bank_account_id}
                     className="px-6 py-2.5 bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold rounded-xl shadow-md transition-all flex items-center space-x-2 cursor-pointer disabled:opacity-50"
                   >
                     <Save className="w-4 h-4" />

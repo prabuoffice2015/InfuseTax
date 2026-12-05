@@ -44,7 +44,6 @@ test.describe('07 - Wallet Top-Up Request & Admin Approval Flow', () => {
     // -------------------------------------------------------------
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
     await page.context().clearCookies();
-    await page.goto('/sign-in');
     await loginAs(page, 'distributor');
     await expect(page).toHaveURL(/\/dashboard\/(admin|distributor)/);
 
@@ -52,7 +51,6 @@ test.describe('07 - Wallet Top-Up Request & Admin Approval Flow', () => {
     const walletApprovalNav = page.locator('aside').getByText('Wallet Approval');
     await expect(walletApprovalNav).toBeVisible({ timeout: 10000 });
     await walletApprovalNav.click();
-    await page.waitForLoadState('networkidle');
 
     // Verify we are on Wallet Approvals desk
     await expect(page.getByText('Downline Wallet Float Approvals (T3 & T4)')).toBeVisible({ timeout: 10000 });
@@ -88,7 +86,6 @@ test.describe('07 - Wallet Top-Up Request & Admin Approval Flow', () => {
     // -------------------------------------------------------------
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
     await page.context().clearCookies();
-    await page.goto('/sign-in');
     await loginAs(page, 'retailer');
     await expect(page).toHaveURL(/\/dashboard\/retailer/);
 
@@ -104,7 +101,6 @@ test.describe('07 - Wallet Top-Up Request & Admin Approval Flow', () => {
   test('should display GST Filing desk without database column errors', async ({ page }) => {
     await loginAs(page, 'retailer');
     await page.goto('/dashboard/retailer?desk=gstr_filing');
-    await page.waitForLoadState('networkidle');
 
     // Verify GST Filing desk heading
     await expect(page.getByText('Filing GST Return for Customer:').first()).toBeVisible({ timeout: 10000 });

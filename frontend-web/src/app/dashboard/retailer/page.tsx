@@ -1500,12 +1500,10 @@ export default function RetailerDashboardPage() {
       <UpiQrModal 
         isOpen={showUpiModal} 
         onClose={() => setShowUpiModal(false)} 
-        onSuccess={(amt, txn) => {
-          setCounterWalletBalance(prev => prev === null ? null : prev + amt);
+        onSubmitReference={() => {
           setShowUpiModal(false);
-          showToast(`✓ Wallet credited with ₹${amt.toLocaleString('en-IN')} (Txn: ${txn})`);
+          window.dispatchEvent(new Event("infusetax_open_topup_request"));
         }}
-        userRole="Retailer"
       />
 
       {/* Live Rotating Announcements Ticker */}

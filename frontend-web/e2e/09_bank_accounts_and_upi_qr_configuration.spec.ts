@@ -1,9 +1,19 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Locator } from '@playwright/test';
+import jsQR from 'jsqr';
+import { PNG } from 'pngjs';
 import { loginAs } from './helpers/auth';
+
+async function decodePaymentQr(qr: Locator) {
+  const { data, width, height } = PNG.sync.read(await qr.screenshot({ timeout: 8000 }));
+  const decoded = jsQR(new Uint8ClampedArray(data), width, height);
+  expect(decoded, 'The rendered QR image should decode').not.toBeNull();
+  return new URL(decoded!.data);
+}
 
 test.describe('Company Bank Accounts & Dynamic UPI QR Configurations (Super Admin & Retailer)', () => {
 
   test('Super Admin configures Bank Accounts and UPI QR settings in DB, and Retailer sees them dynamically', async ({ page }) => {
+    test.setTimeout(60_000);
     // -------------------------------------------------------------------------
     // STEP 1: Super Admin Login & Configure Bank Account and UPI Settings
     // -------------------------------------------------------------------------
@@ -15,9 +25,8 @@ test.describe('Company Bank Accounts & Dynamic UPI QR Configurations (Super Admi
     if (await bankTabLink.isVisible()) {
       await bankTabLink.click();
     } else {
-      await page.goto('/dashboard/company?tab=bank-accounts');
+      await page.goto('/dashboard/company?tab=bank-accounts', { waitUntil: 'domcontentloaded' });
     }
-    await page.waitForLoadState('networkidle');
 
     // Verify Tab Header
     await expect(page.getByText('Company Bank Accounts & Dynamic UPI QR Desk')).toBeVisible();
@@ -57,7 +66,15 @@ test.describe('Company Bank Accounts & Dynamic UPI QR Configurations (Super Admi
     // Update UPI QR Settings (GPay / PhonePe handle)
     const upiForm = page.locator('form').filter({ hasText: /Primary UPI VPA/i });
     const vpaInput = upiForm.locator('input[placeholder*="taxpartner.retail@icici"]');
+    await expect(vpaInput).toHaveValue('taxpartner.retail@icici');
+    await vpaInput.clear();
     await vpaInput.fill('taxpartner.gpay@icici');
+    await expect(vpaInput).toHaveValue('taxpartner.gpay@icici');
+    const preview = await decodePaymentQr(page.getByRole('img', { name: 'Super Admin UPI preview QR' }));
+    expect(preview.protocol).toBe('upi:');
+    expect(preview.hostname).toBe('pay');
+    expect(preview.searchParams.get('pa')).toBe('taxpartner.gpay@icici');
+    expect(preview.searchParams.has('am')).toBe(false);
     const saveUpiBtn = upiForm.getByRole('button', { name: /Save UPI QR Settings/i });
     await saveUpiBtn.click();
     await expect(page.getByText(/Dynamic UPI QR settings/i)).toBeVisible({ timeout: 10000 });
@@ -67,7 +84,6 @@ test.describe('Company Bank Accounts & Dynamic UPI QR Configurations (Super Admi
     // -------------------------------------------------------------------------
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
     await page.context().clearCookies();
-    await page.goto('/sign-in');
     await loginAs(page, 'retailer');
     await expect(page).toHaveURL(/\/dashboard\/retailer/);
 
@@ -103,7 +119,7 @@ test.describe('Company Bank Accounts & Dynamic UPI QR Configurations (Super Admi
 
     // Verify Dynamic UPI QR Top-Up Modal
     await expect(page.getByText('Dynamic UPI QR Top-Up')).toBeVisible();
-    await expect(page.getByText('Instant Wallet Balance Credit (0% Fees)')).toBeVisible();
+    await expect(page.getByText('Wallet credit after UTR approval')).toBeVisible();
 
     // Verify the configured UPI VPA is shown
     await expect(page.getByText('VPA: taxpartner.gpay@icici')).toBeVisible({ timeout: 5000 });
@@ -113,24 +129,37 @@ test.describe('Company Bank Accounts & Dynamic UPI QR Configurations (Super Admi
     await expect(page.getByText('PhonePe').first()).toBeVisible();
     await expect(page.getByText('Paytm').first()).toBeVisible();
 
-    // Simulate Payment Webhook Credit
-    const paySimBtn = page.getByRole('button', { name: /I Have Paid/i });
-    await paySimBtn.click();
-    await expect(page.getByText('Payment Verified!')).toBeVisible({ timeout: 8000 });
+    const qr = page.getByRole('img', { name: 'Retailer UPI payment QR' });
+    await page.getByRole('button', { name: '₹2,500', exact: true }).click();
+    let payment = await decodePaymentQr(qr);
+    expect(payment.searchParams.get('pa')).toBe('taxpartner.gpay@icici');
+    expect(payment.searchParams.get('pn')).toBe(preview.searchParams.get('pn'));
+    expect(payment.searchParams.get('am')).toBe('2500.00');
+    expect(payment.searchParams.get('cu')).toBe('INR');
+
+    await page.getByLabel('Top-up amount (₹)').fill('1250.75');
+    payment = await decodePaymentQr(qr);
+    expect(payment.searchParams.get('am')).toBe('1250.75');
+    await page.getByLabel('Top-up amount (₹)').fill('0');
+    await expect(qr).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Submit UTR after payment' }).click();
+    await expect(page.getByText('Wallet Top-Up Request')).toBeVisible();
+    await page.getByRole('button', { name: 'Cancel' }).click();
 
     // -------------------------------------------------------------------------
     // STEP 3: Cleanup by Super Admin
     // -------------------------------------------------------------------------
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
     await page.context().clearCookies();
-    await page.goto('/sign-in');
     await loginAs(page, 'superadmin');
-    await page.goto('/dashboard/company?tab=bank-accounts');
-    await page.waitForLoadState('networkidle');
+    await page.goto('/dashboard/company?tab=bank-accounts', { waitUntil: 'domcontentloaded' });
 
     // Reset UPI VPA back to original
     const resetUpiForm = page.locator('form').filter({ hasText: /Primary UPI VPA/i });
     const vpaResetInput = resetUpiForm.locator('input[placeholder*="taxpartner.retail@icici"]');
+    await expect(vpaResetInput).toHaveValue('taxpartner.gpay@icici');
+    await vpaResetInput.clear();
     await vpaResetInput.fill('taxpartner.retail@icici');
     await resetUpiForm.getByRole('button', { name: /Save UPI QR Settings/i }).click();
 

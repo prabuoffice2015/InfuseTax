@@ -143,10 +143,12 @@ export default function Navbar() {
 
     const handleWalletUpdated = () => fetchLiveBalance();
     const handleNotifUpdated = () => fetchLiveNotifications();
+    const handleTopupRequest = () => setShowTopupModal(true);
 
     window.addEventListener("infusetax_wallet_updated", handleWalletUpdated);
     window.addEventListener("infusetax_permissions_updated", handleWalletUpdated);
     window.addEventListener("infusetax_notification_updated", handleNotifUpdated);
+    window.addEventListener("infusetax_open_topup_request", handleTopupRequest);
 
     const notifInterval = setInterval(() => {
       fetchLiveNotifications();
@@ -156,6 +158,7 @@ export default function Navbar() {
       window.removeEventListener("infusetax_wallet_updated", handleWalletUpdated);
       window.removeEventListener("infusetax_permissions_updated", handleWalletUpdated);
       window.removeEventListener("infusetax_notification_updated", handleNotifUpdated);
+      window.removeEventListener("infusetax_open_topup_request", handleTopupRequest);
       clearInterval(notifInterval);
     };
   }, []);
