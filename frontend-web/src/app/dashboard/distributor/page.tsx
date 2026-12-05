@@ -191,17 +191,16 @@ export default function DistributorDashboardPage() {
   }, [currentTabParam]);
 
   // Loading & Feedback Toast
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   // Active User Context
   const [activeUser, setActiveUser] = useState<any>(null);
-  const [tenantPermissions, setTenantPermissions] = useState<string[]>([]);
+  const [tenantPermissions, setTenantPermissions] = useState<string[] | null>(null);
 
   const isPermitted = (permKey: string) => {
     if (permKey === "overview" || permKey === "approvals") return true;
-    if (tenantPermissions.length === 0 || tenantPermissions.includes("all")) return true;
-    return tenantPermissions.includes(permKey);
+    return Boolean(tenantPermissions?.includes("all") || tenantPermissions?.includes(permKey));
   };
 
   // 1. Overview Dynamic Stats
@@ -260,6 +259,7 @@ export default function DistributorDashboardPage() {
   // 4. Dynamic Wallet Approvals (T3 & T4 Only)
   const [walletRequests, setWalletRequests] = useState<any[]>([]);
   const [serviceApplications, setServiceApplications] = useState<ServiceApprovalItem[]>([]);
+  const [serviceApplicationsLoaded, setServiceApplicationsLoaded] = useState(false);
   const [selectedServiceApproval, setSelectedServiceApproval] = useState<ServiceApprovalItem | null>(null);
   const [approvalsMainTab, setApprovalsMainTab] = useState<"services" | "wallet">("services");
   const [serviceApprovalSubTab, setServiceApprovalSubTab] = useState<"pending" | "approved" | "rejected">("pending");
@@ -398,16 +398,17 @@ export default function DistributorDashboardPage() {
       if (profRes.status === "fulfilled" && profRes.value.ok && profRes.value.data?.user) {
         const u = profRes.value.data.user;
         setActiveUser(u);
-        if (u.enabled_services) {
-          const list = u.enabled_services.split(",").map((s: string) => s.trim());
+        if (typeof u.enabled_services === "string" && u.enabled_services.trim()) {
+          const list = u.enabled_services.split(",").map((s: string) => s.trim()).filter(Boolean);
           setTenantPermissions(list);
         } else if (Array.isArray(u.permissions)) {
           setTenantPermissions(u.permissions);
         }
       }
 
-      if (servRes.status === "fulfilled" && servRes.value.ok && servRes.value.data?.applications) {
+      if (servRes.status === "fulfilled" && servRes.value.ok && Array.isArray(servRes.value.data?.applications)) {
         setServiceApplications(servRes.value.data.applications);
+        setServiceApplicationsLoaded(true);
       }
     } catch (err) {
       console.error("Failed to load distributor data:", err);
@@ -421,7 +422,7 @@ export default function DistributorDashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (tenantPermissions.length > 0 && !tenantPermissions.includes("all")) {
+    if (tenantPermissions && !tenantPermissions.includes("all")) {
       const isAllowed = 
         activeTab === "overview" ||
         activeTab === "approvals" ||
@@ -1133,10 +1134,10 @@ export default function DistributorDashboardPage() {
                   <Building className="w-4 h-4 text-blue-600" />
                 </div>
                 <div className="text-2xl font-black text-slate-900">
-                  {serviceApplications.filter(a => a.service_category === 'gst_registration' || (a.service_category === 'gst' && !a.entity_type?.includes('GSTR'))).length}
+                  {serviceApplicationsLoaded ? serviceApplications.filter(a => a.service_category === 'gst_registration' || (a.service_category === 'gst' && !a.entity_type?.includes('GSTR'))).length : "—"}
                 </div>
                 <div className="text-[11px] text-slate-500 font-semibold mt-1">
-                  {serviceApplications.filter(a => (a.service_category === 'gst_registration' || (a.service_category === 'gst' && !a.entity_type?.includes('GSTR'))) && a.status === 'PENDING_APPROVAL').length} awaiting approval
+                  {serviceApplicationsLoaded ? serviceApplications.filter(a => (a.service_category === 'gst_registration' || (a.service_category === 'gst' && !a.entity_type?.includes('GSTR'))) && a.status === 'PENDING_APPROVAL').length : "—"} awaiting approval
                 </div>
               </div>
             )}
@@ -1148,10 +1149,10 @@ export default function DistributorDashboardPage() {
                   <FileSpreadsheet className="w-4 h-4 text-indigo-600" />
                 </div>
                 <div className="text-2xl font-black text-slate-900">
-                  {serviceApplications.filter(a => a.service_category === 'gstr_filing' || a.entity_type?.includes('GSTR')).length}
+                  {serviceApplicationsLoaded ? serviceApplications.filter(a => a.service_category === 'gstr_filing' || a.entity_type?.includes('GSTR')).length : "—"}
                 </div>
                 <div className="text-[11px] text-slate-500 font-semibold mt-1">
-                  {serviceApplications.filter(a => (a.service_category === 'gstr_filing' || a.entity_type?.includes('GSTR')) && a.status === 'PENDING_APPROVAL').length} awaiting approval
+                  {serviceApplicationsLoaded ? serviceApplications.filter(a => (a.service_category === 'gstr_filing' || a.entity_type?.includes('GSTR')) && a.status === 'PENDING_APPROVAL').length : "—"} awaiting approval
                 </div>
               </div>
             )}
@@ -1163,10 +1164,10 @@ export default function DistributorDashboardPage() {
                   <FileText className="w-4 h-4 text-purple-600" />
                 </div>
                 <div className="text-2xl font-black text-slate-900">
-                  {serviceApplications.filter(a => a.service_category === 'itr').length}
+                  {serviceApplicationsLoaded ? serviceApplications.filter(a => a.service_category === 'itr').length : "—"}
                 </div>
                 <div className="text-[11px] text-slate-500 font-semibold mt-1">
-                  {serviceApplications.filter(a => a.service_category === 'itr' && a.status === 'PENDING_APPROVAL').length} awaiting approval
+                  {serviceApplicationsLoaded ? serviceApplications.filter(a => a.service_category === 'itr' && a.status === 'PENDING_APPROVAL').length : "—"} awaiting approval
                 </div>
               </div>
             )}
@@ -1177,7 +1178,7 @@ export default function DistributorDashboardPage() {
                 <TrendingUp className="w-4 h-4 text-emerald-400" />
               </div>
               <div className="text-2xl font-black font-mono text-emerald-400">
-                {serviceApplications.filter(a => a.status === 'APPROVED' || a.status === 'SUCCESS').length} Approved
+                {serviceApplicationsLoaded ? serviceApplications.filter(a => a.status === 'APPROVED' || a.status === 'SUCCESS').length : "—"} Approved
               </div>
               <div className="text-[11px] text-slate-300 font-semibold mt-1">
                 Verified compliance certifications
@@ -1188,6 +1189,11 @@ export default function DistributorDashboardPage() {
           {/* Verification Queues Quick Actions Grid (Filtered by Permitted Modules) */}
           <div className="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs">
             <h3 className="text-sm font-bold text-slate-900 mb-4">Verification Queues & Compliance Desks</h3>
+            {!tenantPermissions && (
+              <p role="status" className="text-xs text-slate-500">
+                {loading ? "Loading available desks…" : "Available desks are not loaded. Refresh to retry."}
+              </p>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
               {isPermitted("gst_registration") && (
                 <button 
@@ -1197,7 +1203,7 @@ export default function DistributorDashboardPage() {
                   <Building className="w-5 h-5 text-blue-700 mb-2 group-hover:scale-110 transition-transform" />
                   <div className="text-xs font-bold text-blue-950">GST Registration Queue</div>
                   <div className="text-[11px] text-blue-800/70 mt-0.5">
-                    {serviceApplications.filter(a => (a.service_category === 'gst_registration' || (a.service_category === 'gst' && !a.entity_type?.includes('GSTR'))) && a.status === 'PENDING_APPROVAL').length} Pending Review
+                    {serviceApplicationsLoaded ? serviceApplications.filter(a => (a.service_category === 'gst_registration' || (a.service_category === 'gst' && !a.entity_type?.includes('GSTR'))) && a.status === 'PENDING_APPROVAL').length : "—"} Pending Review
                   </div>
                 </button>
               )}
@@ -1210,7 +1216,7 @@ export default function DistributorDashboardPage() {
                   <FileSpreadsheet className="w-5 h-5 text-indigo-700 mb-2 group-hover:scale-110 transition-transform" />
                   <div className="text-xs font-bold text-indigo-950">GST Return Filings</div>
                   <div className="text-[11px] text-indigo-800/70 mt-0.5">
-                    {serviceApplications.filter(a => (a.service_category === 'gstr_filing' || a.entity_type?.includes('GSTR')) && a.status === 'PENDING_APPROVAL').length} Pending Review
+                    {serviceApplicationsLoaded ? serviceApplications.filter(a => (a.service_category === 'gstr_filing' || a.entity_type?.includes('GSTR')) && a.status === 'PENDING_APPROVAL').length : "—"} Pending Review
                   </div>
                 </button>
               )}
@@ -1223,7 +1229,7 @@ export default function DistributorDashboardPage() {
                   <FileText className="w-5 h-5 text-purple-700 mb-2 group-hover:scale-110 transition-transform" />
                   <div className="text-xs font-bold text-purple-950">Income Tax (IT) Returns</div>
                   <div className="text-[11px] text-purple-800/70 mt-0.5">
-                    {serviceApplications.filter(a => a.service_category === 'itr' && a.status === 'PENDING_APPROVAL').length} Pending Review
+                    {serviceApplicationsLoaded ? serviceApplications.filter(a => a.service_category === 'itr' && a.status === 'PENDING_APPROVAL').length : "—"} Pending Review
                   </div>
                 </button>
               )}
@@ -3052,7 +3058,7 @@ export default function DistributorDashboardPage() {
                       const allKeys = [
                         "gst_registration", "itr_filing", "gstr_filing", "announcements", 
                         "vault", "staff", "service_approvals", "float_approvals", "reports"
-                      ].filter(k => tenantPermissions.length === 0 || tenantPermissions.includes("all") || tenantPermissions.includes(k));
+                      ].filter(k => isPermitted(k));
                       setOutletPermissionsList(allKeys);
                     }}
                     className="text-[11px] font-bold text-blue-700 hover:underline cursor-pointer"
@@ -3083,7 +3089,7 @@ export default function DistributorDashboardPage() {
                   { key: "announcements", label: "Company Announcements", desc: "View statutory notifications" },
                   { key: "reports", label: "Store Audit Ledger", desc: "Transaction history & float logs" }
                 ].map((item) => {
-                  const isAllowedByDistributor = tenantPermissions.length === 0 || tenantPermissions.includes("all") || tenantPermissions.includes(item.key);
+                  const isAllowedByDistributor = isPermitted(item.key);
                   const isChecked = outletPermissionsList.includes(item.key) || outletPermissionsList.includes("all");
 
                   return (

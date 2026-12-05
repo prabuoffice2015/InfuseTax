@@ -105,3 +105,60 @@ test.describe('06 - Super Admin & Strict RBAC Route Guards', () => {
     }
   });
 });
+
+test('Admin overview waits for permitted desks and real filing counts on login and reload', async ({ page }) => {
+  let release = () => {};
+  const hold = () => new Promise<void>(resolve => { release = resolve; });
+  let ready = hold();
+
+  await page.route('**/api/v1/auth/profile', async route => {
+    const response = await route.fetch();
+    const profile = await response.json();
+    await ready;
+    await route.fulfill({
+      response,
+      json: {
+        ...profile,
+        user: { ...profile.user, enabled_services: 'overview,gst_registration,reports' },
+      },
+    });
+  });
+  await page.route('**/api/v1/service-approvals/list', async route => {
+    await ready;
+    await route.fulfill({
+      json: {
+        status: 'success',
+        applications: [
+          { id: 'pending-gst', service_category: 'gst_registration', status: 'PENDING_APPROVAL' },
+          { id: 'approved-gst', service_category: 'gst_registration', status: 'APPROVED' },
+        ],
+      },
+    });
+  });
+
+  const deskGrid = page.getByRole('heading', { name: 'Verification Queues & Compliance Desks' }).locator('..');
+  const completed = page.getByText('Total Completed', { exact: true }).locator('../..');
+  const extraDesk = page.getByRole('button', { name: /Income Tax \(IT\) Returns|GST Return Filings/ });
+
+  const checkOverview = async () => {
+    await expect(deskGrid.getByRole('button')).toHaveCount(0);
+    await expect(completed).toContainText('— Approved');
+    await expect(page.getByText('Apex Zonal Admin', { exact: true })).toHaveCount(0);
+    await expect(extraDesk).toHaveCount(0);
+    release();
+    await expect(deskGrid.getByRole('button')).toHaveCount(2);
+    await expect(deskGrid.getByRole('button', { name: /GST Registration Queue.*1 Pending Review/ })).toBeVisible();
+    await expect(completed).toContainText('1 Approved');
+    await expect(extraDesk).toHaveCount(0);
+  };
+
+  try {
+    await loginAs(page, 'distributor');
+    await checkOverview();
+    ready = hold();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await checkOverview();
+  } finally {
+    release();
+  }
+});

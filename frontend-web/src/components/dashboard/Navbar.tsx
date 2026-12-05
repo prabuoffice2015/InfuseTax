@@ -23,15 +23,7 @@ import { secureApiCall } from "@/lib/crypto";
 import { getDashboardNavItems } from "./dashboard-navigation";
 import { useRouter } from "next/navigation";
 
-interface NavbarProps {
-  userTitle?: string;
-  userCode?: string;
-}
-
-export default function Navbar({
-  userTitle = "Ramesh Kumar",
-  userCode = "INF1029"
-}: NavbarProps) {
+export default function Navbar() {
   const router = useRouter();
   // Notifications & Global Search State
   const [showNotifications, setShowNotifications] = useState(false);
@@ -517,18 +509,18 @@ export default function Navbar({
               title="Click to view Profile & Change Password"
             >
               <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-bold flex items-center justify-center text-xs shadow-sm group-hover:scale-105 transition-transform">
-                {(activeUser?.name || userTitle).charAt(0)}
+                {activeUser?.name?.charAt(0) || "—"}
               </div>
               <div className="hidden sm:block text-left">
                 <div className="text-xs font-bold text-slate-900 leading-none group-hover:text-blue-700 transition-colors">
-                  {activeUser?.name || userTitle}
+                  {activeUser?.name || "Account"}
                 </div>
                 <div className="text-[10px] text-slate-500 font-mono mt-0.5">
                   {activeUser?.role ? (
                     activeUser.role.toLowerCase() === 'distributor' ? 'ADMIN' :
                     activeUser.role.toLowerCase() === 'operator' ? 'CUSTOMER' :
                     activeUser.role.toUpperCase()
-                  ) : userCode}
+                  ) : null}
                 </div>
               </div>
             </button>
