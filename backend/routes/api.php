@@ -113,7 +113,7 @@ Router::post('/api/v1/admin/announcements/status', 'DashboardController@toggleAn
 
 // 11. Live Real-Time Notifications
 Router::get('/api/v1/notifications', 'NotificationController@list');
-Router::post('/api/v1/notifications/read-all', 'NotificationController@markAllAsRead');
+Router::post('/api/v1/notifications/read-all', 'NotificationController@markAsRead');
 
 
 
