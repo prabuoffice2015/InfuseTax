@@ -1,5 +1,7 @@
 "use client";
 
+import { getInvoiceDateBounds } from "@/lib/invoice-dates";
+
 import React, { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -499,7 +501,10 @@ export default function CustomerDashboardPage() {
                   </div>
                 ) : (
                   <button
-                    onClick={() => setShowUploadModal(true)}
+                    onClick={() => {
+                      setInvoiceForm(form => ({ ...form, invoice_date: form.invoice_date.startsWith(selectedMonth + "-") ? form.invoice_date : getInvoiceDateBounds(selectedMonth).min }));
+                      setShowUploadModal(true);
+                    }}
                     className="px-4 py-2 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center space-x-1.5 cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
@@ -825,6 +830,7 @@ export default function CustomerDashboardPage() {
                 <input
                   type="date"
                   required
+                  {...getInvoiceDateBounds(selectedMonth)}
                   value={invoiceForm.invoice_date}
                   onChange={(e) => setInvoiceForm({ ...invoiceForm, invoice_date: e.target.value })}
                   className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-900 focus:outline-none focus:border-purple-600"

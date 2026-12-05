@@ -1,5 +1,7 @@
 "use client";
 
+import { getInvoiceDateBounds } from "@/lib/invoice-dates";
+
 import React, { useState, useEffect, useMemo } from "react";
 import { 
   Receipt,
@@ -2935,9 +2937,11 @@ export default function RetailerDashboardPage() {
                     setSelectedCustomerForFiling(cust);
                     setRetSelectedCustomerForInvoices(cust);
                   }
+                  setRetInvoiceForm(form => ({ ...form, invoice_date: form.invoice_date.startsWith(retSelectedMonth + "-") ? form.invoice_date : getInvoiceDateBounds(retSelectedMonth).min }));
                   setShowRetInvoiceModal(true);
                 }}
-                className="px-4 py-2 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center space-x-1.5 cursor-pointer self-start sm:self-auto"
+                disabled={retSelectedMonth === "all" || retInvoicesLoading}
+                className="px-4 py-2 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl text-xs font-bold transition-all shadow-md flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 self-start sm:self-auto"
               >
                 <Plus className="w-4 h-4" />
                 <span>+ Attach Customer Invoice / Bill</span>
@@ -4174,6 +4178,7 @@ export default function RetailerDashboardPage() {
                 <input
                   type="date"
                   required
+                  {...getInvoiceDateBounds(retSelectedMonth)}
                   value={retInvoiceForm.invoice_date}
                   onChange={(e) => setRetInvoiceForm({ ...retInvoiceForm, invoice_date: e.target.value })}
                   className="w-full text-xs p-2.5 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-900 focus:outline-none focus:border-purple-600"

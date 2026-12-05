@@ -1241,11 +1241,11 @@ class TaxController {
                     $stmtFiling = $pdo->prepare("
                         SELECT id, arn as ack_number, arn, status, COALESCE(tax_period, documents_payload->>'month') as bank_period, portal_fee, verified_doc_url, rejection_remarks, created_at, approved_at
                         FROM gst_filings
-                        WHERE (operator_id = :cid OR retailer_id = :rid OR trade_name = (SELECT full_name FROM users WHERE id = :cid))
+                        WHERE (operator_id = :cid OR (operator_id IS NULL AND trade_name = (SELECT full_name FROM users WHERE id = :cid)))
                           AND (tax_period = :m OR documents_payload->>'month' = :m)
                         ORDER BY created_at DESC LIMIT 1
                     ");
-                    $stmtFiling->execute(['cid' => $targetCustomerId, 'rid' => $userId, 'm' => ($month === 'all' ? date('Y-m') : $month)]);
+                    $stmtFiling->execute(['cid' => $targetCustomerId, 'm' => ($month === 'all' ? date('Y-m') : $month)]);
                     $filing = $stmtFiling->fetch(PDO::FETCH_ASSOC) ?: null;
 
                     if (!$filing) {
@@ -1275,7 +1275,10 @@ class TaxController {
     }
 
     /**
-     * Customer or Retailer uploads a daily invoice for a given month.
+     * Uploads a daily invoice to its billing month while that period is open.
+     *
+     * @param array<string, mixed> $body Invoice details and optional selected month.
+     * @return void
      */
     public function uploadCustomerInvoice(array $body): void {
         $actor = AuthMiddleware::authenticate();
@@ -1314,10 +1317,19 @@ class TaxController {
             }
         }
 
-        $invoiceDate   = Security::sanitizeString($body['invoice_date'] ?? date('Y-m-d'));
-        $month         = Security::sanitizeString($body['month'] ?? '');
-        if (empty($month) || strlen($month) < 7 || $month === 'all') {
-            $month = substr($invoiceDate, 0, 7);
+        $invoiceDate = $body['invoice_date'] ?? date('Y-m-d');
+        $parsedDate = is_string($invoiceDate) && preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $invoiceDate)
+            ? \DateTimeImmutable::createFromFormat('!Y-m-d', $invoiceDate)
+            : false;
+        if (!$parsedDate || $parsedDate->format('Y-m-d') !== $invoiceDate) {
+            Response::error('Enter a valid invoice date.', 422);
+        }
+
+        // Check the lock against the bill date so a different selected month cannot bypass it.
+        $month = $parsedDate->format('Y-m');
+        $selectedMonth = $body['month'] ?? '';
+        if ($selectedMonth !== '' && $selectedMonth !== 'all' && $selectedMonth !== $month) {
+            Response::error('Invoice date must be within the selected month.', 422);
         }
         $invoiceTitle  = Security::sanitizeString($body['invoice_title'] ?? $body['title'] ?? 'Daily Business Invoice');
         $invoiceNumber = Security::sanitizeString($body['invoice_number'] ?? ('INV-' . date('d') . rand(100, 999)));
