@@ -1,52 +1,34 @@
-# InfuseTax Mobile POS Application (Flutter / Android & iOS) 📱
+# TaxPartner mobile
 
-Cross-platform mobile counter POS terminal for **InfuseTax**, providing tax filing desks, Bluetooth thermal printing, and dynamic UPI QR wallet recharges on mobile and tablet devices.
+Flutter workspaces for Customer, Retailer, Admin (including Master Distributor), and Super Admin. The app uses the authenticated TaxPartner API to determine the user's role and enabled service modules.
 
----
+## Run locally
 
-## 🌟 Key Capabilities:
+Use Flutter 3.29.3 with an Android emulator or an iOS simulator. Android debug builds default to `http://10.0.2.2:8888/api/v1` for the emulator. For a physical device or iOS, pass a reachable HTTPS API endpoint.
 
-1. **Retailer POS Desks**:
-   - GST Registration Wizard (Proprietorship, Partnership, Pvt Ltd).
-   - Form 16 AI OCR Income Tax Optimizer.
-   - PAN Card (Form 49A / Reprint / e-KYC).
-   - Passport Seva Suvidha.
-   - Dynamic Government Certificates.
-2. **Dynamic NPCI UPI QR Instant Top-Up**:
-   - Direct UPI deep-link integration launching Google Pay, PhonePe, Paytm, or BHIM.
-3. **Hardware & Peripheral Support**:
-   - **ESC/POS Bluetooth Thermal Printing**: 58mm & 80mm receipts for wireless handheld POS devices (Sunmi, NGX, Essae).
-   - **Camera Document OCR Scanner**: Direct camera scanning of Form 16, Electricity Bills, and Aadhaar/PAN.
-4. **Master Distributor Network Screen**:
-   - Downline store balances and instant P2P wallet balance disbursals.
-
----
-
-## 🛠️ How to Build & Run:
-
-### 1. Install Dependencies:
-```bash
-cd frontend-mobile
+```sh
 flutter pub get
+flutter run --dart-define=TAXPARTNER_API_URL=https://your-test-host/api/v1
 ```
 
-### 2. Run in Debug Mode:
-```bash
-flutter run
+Release builds require an explicit HTTPS API URL and production signing credentials.
+
+## Verify
+
+```sh
+flutter analyze
+flutter test
+flutter build apk --debug
 ```
 
-### 3. Build Production Android Release APK:
-```bash
-flutter build apk --release
-```
-*(The output APK will be saved at `build/app/outputs/flutter-apk/app-release.apk`)*
+The widget tests use fixture API responses. A staging sign-off should cover the four real accounts, document picking, device secure storage, low balance, duplicate submissions, the GST month lock, both decisions, and a UPI scan with a staging payee. An iOS release requires macOS and Xcode.
 
-### 4. Build Production Google Play Store App Bundle (AAB):
-```bash
-flutter build appbundle --release
-```
+## Current API coverage
 
-### 5. Build iOS App (macOS / Xcode required):
-```bash
-flutter build ipa --release
-```
+- Customer sees GST and IT filing status, rejection remarks, invoices for open months, and available acknowledgment links. The document vault lists server records.
+- Retailer can add customers, submit GST registration, submit monthly GST and IT returns, view wallet activity, generate a QR for the configured payee, and request verification using a payment reference.
+- Admin can filter the enabled GST and IT service queues and approve with verified evidence or reject with a reason.
+- Super Admin can review filings, verify or reject wallet requests, update the configured UPI payee, and manage explicit account permissions.
+- Reports summarize current API results and export the counts as CSV.
+
+Password recovery directs the user to their administrator while the server uses a demo reset endpoint. Wallet credit depends on server-side verification. The current wallet request API accepts a reference without an attachment. The monthly IT endpoint compiles existing invoices. The document vault API returns metadata. Thermal printing and production signing are outside this implementation.
