@@ -1200,7 +1200,11 @@ class TaxController {
     }
 
     /**
-     * Get Customer Daily Invoices organized by Month.
+     * Lists invoices for a month and returns the matching filing.
+     *
+     * Retailer clients may select the GST or income tax filing independently.
+     *
+     * @return void
      */
     public function getCustomerInvoices(): void {
         $actor = AuthMiddleware::authenticate();
@@ -1210,6 +1214,12 @@ class TaxController {
         $userId = $actor['sub'] ?? $actor['id'] ?? '';
         $role   = $actor['role'] ?? 'customer';
         $month  = Security::sanitizeString($_GET['month'] ?? date('Y-m'));
+
+        $filingService = $_GET['filing_service'] ?? null;
+        // SECURITY FIX: Accept only the two supported services on the retailer's own tenant.
+        if ($filingService !== null && (!in_array($filingService, ['gst', 'itr'], true) || $role !== 'retailer')) {
+            Response::error('Invalid filing service for this request.', 422);
+        }
 
         $monthClause = "";
         $monthParams = [];
@@ -1266,6 +1276,13 @@ class TaxController {
                 ]);
             } else {
                 // Retailer, Admin, or Super Admin view
+                if ($filingService !== null) {
+                    $scope = $pdo->prepare("SELECT 1 FROM users WHERE id::text = :cid AND tenant_id = :tenant AND role = 'customer'");
+                    $scope->execute(['cid' => $targetCustomerId, 'tenant' => $actor['tenant_id'] ?? null]);
+                    if (!$scope->fetchColumn()) {
+                        Response::error('Customer not found.', 404);
+                    }
+                }
                 if (!empty($targetCustomerId)) {
                     $stmt = $pdo->prepare("
                         SELECT ci.*, u.full_name as customer_name, u.email as customer_email, u.mobile as customer_mobile
@@ -1301,25 +1318,36 @@ class TaxController {
 
                 $filing = null;
                 if (!empty($targetCustomerId)) {
-                    $stmtFiling = $pdo->prepare("
-                        SELECT id, arn as ack_number, arn, status, COALESCE(tax_period, documents_payload->>'month') as bank_period, portal_fee, verified_doc_url, rejection_remarks, created_at, approved_at
-                        FROM gst_filings
-                        WHERE (operator_id = :cid OR (operator_id IS NULL AND trade_name = (SELECT full_name FROM users WHERE id = :cid)))
-                          AND (tax_period = :m OR documents_payload->>'month' = :m)
-                        ORDER BY created_at DESC LIMIT 1
-                    ");
-                    $stmtFiling->execute(['cid' => $targetCustomerId, 'm' => ($month === 'all' ? date('Y-m') : $month)]);
-                    $filing = $stmtFiling->fetch(PDO::FETCH_ASSOC) ?: null;
+                    $filingMonth = $month === 'all' ? date('Y-m') : $month;
+                    $filingParams = ['cid' => $targetCustomerId, 'm' => $filingMonth];
+                    // DOC: A mobile GST or IT desk checks its own filing when both share a period.
+                    if ($filingService !== 'itr') {
+                        $stmtFiling = $pdo->prepare("
+                            SELECT id, arn as ack_number, arn, status, COALESCE(tax_period, documents_payload->>'month') as bank_period, portal_fee, verified_doc_url, rejection_remarks, created_at, approved_at
+                            FROM gst_filings
+                            WHERE (operator_id = :cid OR (operator_id IS NULL
+                                AND tenant_id = (SELECT tenant_id FROM users WHERE id = :cid)
+                                AND trade_name = (SELECT full_name FROM users WHERE id = :cid)))
+                              AND (tax_period = :m OR documents_payload->>'month' = :m)
+                            ORDER BY created_at DESC LIMIT 1
+                        ");
+                        $stmtFiling->execute($filingParams);
+                        $filing = $stmtFiling->fetch(PDO::FETCH_ASSOC) ?: null;
+                    }
 
-                    if (!$filing) {
+                    if (!$filing && $filingService !== 'gst') {
                         $stmtFilingItr = $pdo->prepare("
                             SELECT id, ack_number, status, bank_period, portal_fee, verified_doc_url, rejection_remarks, created_at, approved_at
                             FROM itr_filings
-                            WHERE (operator_id = :cid OR client_name = (SELECT full_name FROM users WHERE id = :cid))
+                            WHERE (operator_id = :cid OR (
+                                operator_id IS NULL
+                                AND tenant_id = (SELECT tenant_id FROM users WHERE id = :cid)
+                                AND client_name = (SELECT full_name FROM users WHERE id = :cid)
+                            ))
                               AND (bank_period = :m OR documents_payload->>'month' = :m)
                             ORDER BY created_at DESC LIMIT 1
                         ");
-                        $stmtFilingItr->execute(['cid' => $targetCustomerId, 'm' => ($month === 'all' ? date('Y-m') : $month)]);
+                        $stmtFilingItr->execute($filingParams);
                         $filing = $stmtFilingItr->fetch(PDO::FETCH_ASSOC) ?: null;
                     }
                 }

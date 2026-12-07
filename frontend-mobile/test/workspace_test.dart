@@ -14,6 +14,7 @@ import 'package:infusetax_mobile/workspace/customer.dart';
 import 'package:infusetax_mobile/workspace/login.dart';
 import 'package:infusetax_mobile/workspace/retailer.dart';
 import 'package:infusetax_mobile/workspace/workspaces.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 http.Response response(Json body, [int status = 200]) =>
     http.Response(jsonEncode(body), status,
@@ -375,5 +376,66 @@ void main() {
     expect(find.text('Your company has not configured a UPI payment account.'),
         findsOneWidget);
     expect(find.text('Open UPI app'), findsNothing);
+  });
+
+  testWidgets(
+    'Retailer checks the IT filing independently of GST in the same month',
+    (tester) async {
+      final api = apiWith((request) async {
+        expect(request.url.path, '/api/v1/customer/invoices');
+        expect(request.url.queryParameters['customer_id'], 'customer-id');
+        expect(request.url.queryParameters['filing_service'], 'itr');
+        return response({
+          'invoices': [],
+          'filing': {'status': 'PENDING_APPROVAL'},
+        });
+      });
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RetailerFiling(
+            api: api,
+            customer: const {'id': 'customer-id', 'name': 'Fixture'},
+            service: FilingService.it,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Month already submitted'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Continue to filing'),
+            )
+            .onPressed,
+        isNull,
+      );
+    },
+  );
+
+  testWidgets('Retailer QR encodes the configured payee and selected amount', (
+    tester,
+  ) async {
+    final api = apiWith(
+      (_) async => response({
+        'primary_account': {
+          'upi_id': 'qa-fixture@example',
+          'account_holder': 'Mobile QA Fixture',
+        },
+      }),
+    );
+    addTearDown(api.dispose);
+    await tester.pumpWidget(MaterialApp(home: UpiTopUp(api: api)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ChoiceChip, money(2500)));
+    await tester.pumpAndSettle();
+    final qr = tester.widget<QrImageView>(find.byType(QrImageView));
+    expect(qr.semanticsLabel, contains(money(2500)));
+    final uri = upiPaymentUri('qa-fixture@example', 'Mobile QA Fixture', 2500);
+    expect(uri.scheme, 'upi');
+    expect(uri.host, 'pay');
+    expect(uri.queryParameters, containsPair('pa', 'qa-fixture@example'));
+    expect(uri.queryParameters, containsPair('pn', 'Mobile QA Fixture'));
+    expect(uri.queryParameters, containsPair('am', '2500.00'));
   });
 }

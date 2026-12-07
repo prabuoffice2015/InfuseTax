@@ -208,17 +208,12 @@ class _RetailerFilingState extends State<RetailerFiling> {
         load: () => widget.api.get('/customer/invoices', {
           'customer_id': value(widget.customer, 'id'),
           'month': selected,
+          'filing_service': widget.service == FilingService.gst ? 'gst' : 'itr',
         }),
         builder: (context, response, _) {
           final existing = object(response['filing']);
           final invoices = records(response['invoices']);
-          // The endpoint combines GST and IT results. Only the service being filed can close this selection.
-          final reference =
-              value(existing, 'arn', value(existing, 'ack_number'));
-          final matching = widget.service == FilingService.gst
-              ? reference.startsWith('GST')
-              : reference.startsWith('ITR');
-          final closed = matching && status(existing) != 'rejected';
+          final closed = existing.isNotEmpty && status(existing) != 'rejected';
           return [
             Tile(customer, 'Selected customer', Icons.person_outline),
             OutlinedButton.icon(
@@ -333,6 +328,17 @@ class RetailerWallet extends StatelessWidget {
       );
 }
 
+Uri upiPaymentUri(String vpa, String payee, num amount) {
+  final query = {
+    'pa': vpa,
+    'pn': payee,
+    'am': amount.toStringAsFixed(2),
+    'cu': 'INR',
+    'tn': 'TaxPartner wallet top-up',
+  }.entries.map((entry) => '${entry.key}=${Uri.encodeComponent(entry.value)}').join('&');
+  return Uri.parse('upi://pay?$query');
+}
+
 class UpiTopUp extends StatefulWidget {
   const UpiTopUp({super.key, required this.api});
   final WorkspaceApi api;
@@ -382,18 +388,7 @@ class _UpiTopUpState extends State<UpiTopUp> {
                     'Your company has not configured a UPI payment account.')
               ];
             }
-            final query = {
-              'pa': vpa,
-              'pn': payee,
-              'am': _amount.toStringAsFixed(2),
-              'cu': 'INR',
-              'tn': 'TaxPartner wallet top-up',
-            }
-                .entries
-                .map((entry) =>
-                    '${entry.key}=${Uri.encodeComponent(entry.value)}')
-                .join('&');
-            final uri = Uri.parse('upi://pay?$query');
+            final uri = upiPaymentUri(vpa, payee, _amount);
             return [
               Wrap(spacing: 8, children: [
                 for (final amount in [1000, 2500, 5000, 10000])
